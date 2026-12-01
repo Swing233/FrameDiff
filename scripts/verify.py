@@ -103,20 +103,23 @@ def main():
         assert spans(expanded) == [("removed", 0, 1, 0, None), ("visual", 118, 119, 118, 117)], spans(expanded)
     print("PASS lower graphic stays in the picture track at 13%, with instant subtitle range adjustment")
 
-    for movie, expected in [
-        ("A-reference.mp4", []),
-        ("B-head-added.mp4", []),
-        ("A-scope.mp4", [("opening", [1])]),
-        ("B-flash.mp4", [("flash", [118])]),
-        ("B-flash-two.mp4", [("flash", [118, 119])]),
+    for movie, expected, preview_ranges in [
+        ("A-reference.mp4", [], []),
+        ("B-head-added.mp4", [], []),
+        ("A-scope.mp4", [("opening", [1])], [(0, 2 + 1 / 24)]),
+        ("B-flash.mp4", [("flash", [118])], [(117 / 24 - 2, 118 / 24 + 2)]),
+        ("B-flash-two.mp4", [("flash", [118, 119])], [(117 / 24 - 2, 119 / 24 + 2)]),
+        ("B-combined.mp4", [("flash", [142])], [(141 / 24 - 2, 187 / 24)]),
     ]:
         candidates = json.loads(run(executable, "--detect-flashes", fixtures / movie, "--preview"))
         actual = [(item["kind"], [frame["number"] for frame in item["frames"]]) for item in candidates]
         assert actual == expected, (movie, actual, expected)
-        for item in candidates:
+        for item, (start, end) in zip(candidates, preview_ranges):
+            assert abs(item["previewStart"] - start) < 1e-6, item
+            assert abs(item["previewEnd"] - end) < 1e-6, item
             for frame in item["frames"]:
                 assert abs(frame["time"] - (frame["number"] - 1) / 24) < 1e-6, frame
-    print("PASS independent detection and exact frame previews, including single and two-frame flashes and an isolated first frame")
+    print("PASS independent detection, exact frame previews, and 2s playback ranges clamped at the start and end")
 
     original_audio, revised_audio = fixtures / "A-audio.mp4", fixtures / "B-audio.mp4"
     audio = json.loads(run(executable, original_audio, revised_audio, "--track=audio"))

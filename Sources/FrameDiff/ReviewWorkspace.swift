@@ -103,7 +103,7 @@ struct ReviewWorkspace: View {
             Button { model.swapVersions() } label: { Image(systemName: "arrow.left.arrow.right") }
                 .buttonStyle(ToolButtonStyle())
                 .disabled(model.a == nil || model.b == nil)
-                .help("交换版本 A 与 B")
+                .help("交换修改前和修改后的视频")
             SourceCard(side: .b, url: model.b, info: model.result?.b,
                        select: { model.choose(.b) }, remove: { model.remove(.b) },
                        detectFlashes: { showFlashReview(.b, url: $0) }) { model.load($0, into: .b) }
@@ -147,7 +147,7 @@ struct ReviewWorkspace: View {
             }
             if model.mode == .ab && model.ready {
                 ForEach(Side.allCases, id: \.self) { side in
-                    Button("版本 \(side.rawValue)") { model.abSide = side }
+                    Button(side.title) { model.abSide = side }
                         .buttonStyle(ToolButtonStyle(active: model.abSide == side))
                 }
             } else if model.mode == .wipe && model.ready {
@@ -186,7 +186,7 @@ struct ReviewWorkspace: View {
                         .background(palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                     Text(model.status ?? "导入两个版本，开始审查")
                         .font(.system(size: 18, weight: .semibold))
-                    Text("将视频拖到此处，或分别拖到上方的版本 A、B。")
+                    Text("将视频拖到此处，或分别拖到上方的「修改前」和「修改后」。")
                         .font(.system(size: 12)).foregroundStyle(palette.secondary)
                     Button(model.canAnalyze ? "重新分析" : "选择视频…") {
                         if model.canAnalyze { model.analyze() } else { model.choose() }
@@ -235,7 +235,7 @@ struct ReviewWorkspace: View {
                 sourceTime(.b, frame.b.map { result.b.frames[$0].time }).padding(.leading, 6)
             }
             if let offset = model.frameOffset {
-                Label("已对齐 · \(offset > 0 ? "A" : "B") +\(abs(offset)) 帧",
+                Label("已对齐 · \(offset > 0 ? Side.a.title : Side.b.title) +\(abs(offset)) 帧",
                       systemImage: "link")
                     .foregroundStyle(palette.accent)
                     .help("两侧显示同一对画面，各自保留源时间")
@@ -243,7 +243,7 @@ struct ReviewWorkspace: View {
             }
             Menu {
                 Picker("监听音频", selection: $model.audio) {
-                    ForEach(AudioSource.allCases) { source in Text(source.rawValue).tag(source) }
+                    ForEach(AudioSource.allCases) { source in Text(source.title).tag(source) }
                 }
             } label: {
                 Image(systemName: model.audio == .muted ? "speaker.slash" : "speaker.wave.2")
@@ -263,10 +263,10 @@ struct ReviewWorkspace: View {
 
     private func sourceTime(_ side: Side, _ time: Double?) -> some View {
         HStack(spacing: 5) {
-            Text(side.rawValue).foregroundStyle(side == .a ? palette.a : palette.b)
+            Text(side.title).foregroundStyle(side == .a ? palette.a : palette.b)
             Text(time.map(timeLabel) ?? "—").foregroundStyle(palette.secondary)
         }
-        .help("版本 \(side.rawValue) 源时间")
+        .help("\(side.title)视频的源时间")
     }
 
     private var findings: some View {
@@ -429,17 +429,20 @@ struct SourceCard: View {
         HStack(spacing: 7) {
             Button(action: select) {
                 HStack(spacing: 10) {
-                    Text(side.rawValue).font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundStyle(tone).frame(width: 29, height: 29)
+                    Text(side.title).font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(tone).padding(.horizontal, 8).frame(height: 29)
                         .background(tone.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
+                        .fixedSize()
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(url?.lastPathComponent ?? "版本 \(side.rawValue)")
-                            .font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                        if let info {
-                            Text("\(Int(info.width)) × \(Int(info.height))   ·   \(info.frames.count) 帧")
-                                .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.secondary)
+                        if let url {
+                            Text(url.lastPathComponent)
+                                .font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                            if let info {
+                                Text("\(Int(info.width)) × \(Int(info.height))   ·   \(info.frames.count) 帧")
+                                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.secondary)
+                            }
                         } else {
-                            Text(url == nil ? "拖入或选择本地视频" : "本地视频")
+                            Text("拖入或选择本地视频")
                                 .font(.system(size: 10)).foregroundStyle(palette.secondary)
                         }
                     }
@@ -451,17 +454,17 @@ struct SourceCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(url?.path ?? "选择版本 \(side.rawValue)")
+            .help(url?.path ?? "选择「\(side.title)」视频")
             if let url {
                 Button { detectFlashes(url) } label: {
                     Label("检测夹帧", systemImage: "bolt.rectangle")
                 }
                 .buttonStyle(ToolButtonStyle())
                 .fixedSize()
-                .accessibilityLabel("检测版本 \(side.rawValue) 的夹帧")
-                .help("逐帧检测版本 \(side.rawValue) 并查看原始画面")
+                .accessibilityLabel("检测「\(side.title)」视频的夹帧")
+                .help("逐帧检测「\(side.title)」视频")
                 Button(action: remove) { Image(systemName: "xmark") }.buttonStyle(ToolButtonStyle())
-                    .help("移除版本 \(side.rawValue)")
+                    .help("移除「\(side.title)」视频")
             }
         }
         .padding(.horizontal, 9).frame(height: 48)

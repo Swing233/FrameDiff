@@ -45,7 +45,7 @@ struct ComparisonViewer: View {
                     let side = model.abSide
                     ZStack(alignment: .topLeading) {
                         pane(side, available: side == .a ? frame.a != nil : frame.b != nil, size: size)
-                        badge("版本 \(side.rawValue)", tone: side == .a ? Palette.night.a : Palette.night.b).padding(8)
+                        badge(side.title, tone: side == .a ? Palette.night.a : Palette.night.b).padding(8)
                     }
                     .overlay { ignoreOverlay(size, available: side == .a ? frame.a != nil : frame.b != nil) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,7 +75,7 @@ struct ComparisonViewer: View {
         let kind = model.currentChange
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("版本 \(side.rawValue)").foregroundStyle(side == .a ? palette.a : palette.b)
+                Text(side.title).foregroundStyle(side == .a ? palette.a : palette.b)
                 Spacer()
                 if let kind, kind == .added || kind == .removed, available {
                     Text(kind.title).foregroundStyle(palette.change(kind))
@@ -104,7 +104,7 @@ struct ComparisonViewer: View {
                 VStack(spacing: 7) {
                     Image(systemName: "rectangle.slash")
                         .font(.system(size: 19, weight: .light))
-                    Text("版本 \(side.rawValue) 无对应画面").font(.system(size: 11))
+                    Text("\(side.title)无对应画面").font(.system(size: 11))
                 }
                 .foregroundStyle(Palette.night.secondary)
             }
@@ -127,9 +127,9 @@ struct ComparisonViewer: View {
             pane(.a, available: frame.a != nil, size: size)
                 .mask(alignment: .leading) { Rectangle().frame(width: x) }
             HStack {
-                badge("A", tone: Palette.night.a)
+                badge(Side.a.title, tone: Palette.night.a)
                 Spacer()
-                badge("B", tone: Palette.night.b)
+                badge(Side.b.title, tone: Palette.night.b)
             }.padding(8)
             Rectangle().fill(.white.opacity(0.91)).frame(width: 1, height: size.height)
                 .offset(x: x)
@@ -166,17 +166,20 @@ struct ComparisonViewer: View {
 
 }
 
-private struct PlayerSurface: NSViewRepresentable {
+struct PlayerSurface: NSViewRepresentable {
     let player: AVPlayer
+    var videoGravity: AVLayerVideoGravity = .resize
 
     func makeNSView(context: Context) -> PlayerView {
         let view = PlayerView()
         view.video.player = player
+        view.video.videoGravity = videoGravity
         return view
     }
 
     func updateNSView(_ view: PlayerView, context: Context) {
         if view.video.player !== player { view.video.player = player }
+        if view.video.videoGravity != videoGravity { view.video.videoGravity = videoGravity }
     }
 
     static func dismantleNSView(_ view: PlayerView, coordinator: ()) {
@@ -184,14 +187,13 @@ private struct PlayerSurface: NSViewRepresentable {
     }
 }
 
-private final class PlayerView: NSView {
+final class PlayerView: NSView {
     let video = AVPlayerLayer()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
-        video.videoGravity = .resize
         layer?.addSublayer(video)
     }
 

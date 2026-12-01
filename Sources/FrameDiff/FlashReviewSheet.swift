@@ -16,12 +16,16 @@ struct FlashReviewSheet: View {
         case finished([FlashCandidate])
     }
 
+    private enum PreviewMode { case clip, frame }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @ViewState private var scanID: UUID? = UUID()
     @ViewState private var state: ScanState = .scanning(0)
     @ViewState private var selectedCandidate = 0
     @ViewState private var selectedFrame = 0
+    @ViewState private var previewMode: PreviewMode = .frame
+    @ViewState private var previewRequest = UUID()
 
     let source: FlashReviewSource
     private var palette: Palette { Palette(colorScheme) }
@@ -33,7 +37,7 @@ struct FlashReviewSheet: View {
                     .font(.system(size: 22))
                     .foregroundStyle(source.side == .a ? palette.a : palette.b)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("夹帧检测 · 版本 \(source.side.rawValue)").font(.headline)
+                    Text("夹帧检测 · \(source.side.title)").font(.headline)
                     Text(source.url.lastPathComponent)
                         .font(.subheadline).foregroundStyle(palette.secondary)
                         .lineLimit(1).truncationMode(.middle)
@@ -109,23 +113,36 @@ struct FlashReviewSheet: View {
             .frame(width: 185)
             Divider()
             VStack(spacing: 10) {
-                FlashFramePreview(frame: frame, url: source.url)
-                    .id(frame.id)
-                    .clipShape(.rect(cornerRadius: 6))
                 HStack {
-                    Text("源第 \(frame.number) 帧 · \(timeLabel(frame.time))")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    Spacer()
-                    if candidate.frames.count > 1 {
-                        Picker("候选中的帧", selection: $selectedFrame) {
-                            ForEach(candidate.frames.indices, id: \.self) { index in
-                                Text("第 \(index + 1) 帧").tag(index)
-                            }
-                        }
-                        .labelsHidden().pickerStyle(.segmented).fixedSize()
+                    Picker("查看方式", selection: $previewMode) {
+                        Text("前后片段").tag(PreviewMode.clip)
+                        Text("逐帧原画").tag(PreviewMode.frame)
                     }
+                    .labelsHidden().pickerStyle(.segmented).frame(width: 165)
+                    Spacer()
                 }
-                .frame(height: 24)
+                switch previewMode {
+                case .clip:
+                    FlashContextPreview(url: source.url, candidate: candidate, request: previewRequest)
+                case .frame:
+                    FlashFramePreview(frame: frame, url: source.url)
+                        .id(frame.id)
+                        .clipShape(.rect(cornerRadius: 6))
+                    HStack {
+                        Text("源第 \(frame.number) 帧 · \(timeLabel(frame.time))")
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        Spacer()
+                        if candidate.frames.count > 1 {
+                            Picker("候选中的帧", selection: $selectedFrame) {
+                                ForEach(candidate.frames.indices, id: \.self) { index in
+                                    Text("第 \(index + 1) 帧").tag(index)
+                                }
+                            }
+                            .labelsHidden().pickerStyle(.segmented).fixedSize()
+                        }
+                    }
+                    .frame(height: 26)
+                }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -142,6 +159,8 @@ struct FlashReviewSheet: View {
         return Button {
             selectedFrame = 0
             selectedCandidate = index
+            previewMode = .clip
+            previewRequest = UUID()
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.system(size: 12, weight: .semibold))
@@ -154,6 +173,7 @@ struct FlashReviewSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help("播放夹帧前后的原视频")
     }
 
     @MainActor private func scan(id: UUID) async {
@@ -175,6 +195,7 @@ struct FlashReviewSheet: View {
             guard scanID == id, !Task.isCancelled else { return }
             selectedFrame = 0
             selectedCandidate = 0
+            previewMode = .frame
             state = .finished(candidates)
         } catch {
             guard scanID == id, !Task.isCancelled else { return }

@@ -5,12 +5,14 @@ import FrameDiffCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Side: String, CaseIterable {
-    case a = "A", b = "B"
+enum Side: CaseIterable, Hashable {
+    case a, b
+
+    var title: String { self == .a ? "修改前" : "修改后" }
 }
 
 enum CompareMode: String, CaseIterable, Identifiable {
-    case boxes = "红框", heat = "热图", wipe = "滑动分屏", ab = "A/B"
+    case boxes = "红框", heat = "热图", wipe = "滑动分屏", ab = "前后切换"
     var id: Self { self }
     var icon: String {
         switch self {
@@ -22,9 +24,17 @@ enum CompareMode: String, CaseIterable, Identifiable {
     }
 }
 
-enum AudioSource: String, CaseIterable, Identifiable {
-    case muted = "静音", a = "版本 A", b = "版本 B"
+enum AudioSource: CaseIterable, Identifiable {
+    case muted, a, b
     var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .muted: "静音"
+        case .a: Side.a.title
+        case .b: Side.b.title
+        }
+    }
 }
 
 @MainActor
@@ -124,7 +134,7 @@ final class ReviewModel: ObservableObject {
         panel.allowsMultipleSelection = side == nil
         panel.canChooseDirectories = false
         panel.prompt = "导入"
-        panel.message = side.map { "选择版本 \($0.rawValue) 的本地视频" } ?? "选择一个或两个本地视频"
+        panel.message = side.map { "选择「\($0.title)」视频" } ?? "选择一个或两个本地视频"
         let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK else { return }
             self?.load(panel.urls, into: side)

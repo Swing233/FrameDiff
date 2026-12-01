@@ -15,8 +15,8 @@ struct TimelineView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 20)
-                        trackLabel("A", color: palette.a)
-                        trackLabel("B", color: palette.b)
+                        trackLabel(Side.a.title, color: palette.a)
+                        trackLabel(Side.b.title, color: palette.b)
                         trackButton(.picture, color: palette.visual)
                         trackButton(.subtitles, color: palette.subtitle)
                         trackButton(.audio, color: palette.audio)

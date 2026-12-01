@@ -67,7 +67,7 @@ private struct ReviewCommands: Commands {
             Button("下一个差异") { model.jumpChange(1) }
                 .keyboardShortcut("]", modifiers: [])
                 .disabled(model.spans.isEmpty)
-            Button("切换 A/B 画面") {
+            Button("切换修改前后画面") {
                 model.mode = .ab
                 model.abSide = model.abSide == .a ? .b : .a
             }

@@ -14,6 +14,8 @@ public struct FlashCandidate: Codable, Sendable, Identifiable {
     public var id: Int { frames[0].number }
     public let kind: Kind
     public let frames: [FlashFrame]
+    public let previewStart: Double
+    public let previewEnd: Double
 }
 
 public enum FlashDetector {
@@ -31,10 +33,19 @@ public enum FlashDetector {
         }
         let frames = try scan.videoInfo().frames
         let signatures = scan.signatures
+        let videoStart = max(0, frames[0].time)
+        let last = frames.count - 1
+        let videoEnd = frames[last].time + frames[last].duration
         var candidates: [FlashCandidate] = []
 
         func candidate(_ kind: FlashCandidate.Kind, _ range: Range<Int>) -> FlashCandidate {
-            FlashCandidate(kind: kind, frames: range.map { FlashFrame(number: $0 + 1, time: frames[$0].time) })
+            let firstFrame = frames[range.lowerBound]
+            let lastFrame = frames[range.upperBound - 1]
+            return FlashCandidate(
+                kind: kind, frames: range.map { FlashFrame(number: $0 + 1, time: frames[$0].time) },
+                previewStart: max(videoStart, firstFrame.time - 2),
+                previewEnd: min(videoEnd, lastFrame.time + lastFrame.duration + 2)
+            )
         }
 
         func isolatedEdge(_ index: Int, neighbor: Int, remaining: [Int]) -> Bool {
@@ -63,7 +74,6 @@ public enum FlashDetector {
             }
             start += 1
         }
-        let last = frames.count - 1
         if frames.count >= 4, isolatedEdge(last, neighbor: last - 1, remaining: [last - 2, last - 3]) {
             candidates.append(candidate(.closing, last..<(last + 1)))
         }
