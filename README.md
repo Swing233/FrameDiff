@@ -60,8 +60,6 @@ python3 scripts/verify.py /实际路径/FrameDiffCheck /tmp/framediff-fixtures
 
 ## 参考项目和授权
 
-- REVISCOPE 公开提供本地音视频同步、差异列表和审查报告。其发布方式为商业永久使用授权。[REVISCOPE 产品与授权](https://utilary-soft.com/products/reviscope/)
-- Dusken 公开介绍了同步播放、分屏、擦拭、A/B、差异显示及云端审查。服务条款提供有限的服务访问许可。[版本对比功能](https://dusken.io/version-compare) · [服务条款](https://dusken.io/terms)
 - TrustFrame 提供基于哈希的帧比较和序列对齐，仓库许可证为 MIT。[TrustFrame](https://github.com/AlejandroRM-DEV/TrustFrame) · [MIT 许可证](https://github.com/AlejandroRM-DEV/TrustFrame/blob/main/LICENSE)
 - Pixop video-compare 提供基于 FFmpeg/SDL2 的分屏比较，仓库许可证为 GPL-2.0。[video-compare](https://github.com/pixop/video-compare)
 
