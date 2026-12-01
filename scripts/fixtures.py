@@ -58,11 +58,13 @@ def shot(index, revised=False, flash=False, slate=False):
     return frame
 
 
-def scope_shot(index):
+def scope_shot(index, lower_graphic=False):
     frame = shot(index, flash=index == 117)
     d = ImageDraw.Draw(frame)
     d.rectangle((0, 332, W, H), fill=(10, 10, 16))
     d.text((198, 337), "SUBTITLE REVIEW BAND", fill="white", font=SMALL)
+    if lower_graphic and index == 90:
+        d.rectangle((44, 294, 182, 306), fill=(249, 248, 240))
     return frame
 
 
@@ -104,6 +106,9 @@ def main():
             for i in range(-1, COUNT + 25)))
     encode(destination / "B-scope.mp4",
            (scope_shot(i) if i < COUNT else Image.new("RGB", (W, H)) for i in range(COUNT + 1)))
+    encode(destination / "B-lower-graphic.mp4",
+           (scope_shot(i, lower_graphic=True) if i < COUNT else Image.new("RGB", (W, H))
+            for i in range(COUNT + 1)))
 
 
 if __name__ == "__main__":

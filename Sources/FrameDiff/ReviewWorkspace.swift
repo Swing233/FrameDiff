@@ -280,9 +280,20 @@ struct ReviewWorkspace: View {
                     ForEach(DifferenceTrack.allCases) { track in Text(track.rawValue).tag(track) }
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(width: 137)
-                .help("字幕修改轨独立显示画面底部 20% 的变化")
+                .help("字幕修改轨独立显示当前字幕范围内的变化")
             }
             .padding(.horizontal, 13).frame(height: 31)
+            HStack {
+                Text("字幕范围").font(.system(size: 11)).foregroundStyle(palette.secondary)
+                Spacer()
+                Picker("字幕范围", selection: $model.subtitleZone) {
+                    ForEach(SubtitleZone.allCases) { zone in Text(zone.title).tag(zone) }
+                }
+                .labelsHidden().frame(width: 137)
+                .help("从有效画面的底边向上计算；范围外的差异归入画面轨")
+            }
+            .padding(.horizontal, 13).frame(height: 31)
+            .disabled(!model.ready)
             Toggle("忽略片尾纯黑余量", isOn: $model.ignoreBlackTail)
                 .toggleStyle(.switch).controlSize(.mini)
                 .font(.system(size: 12)).padding(.horizontal, 13).padding(.bottom, 7)

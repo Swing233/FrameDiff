@@ -8,6 +8,24 @@ public enum DifferenceTrack: String, CaseIterable, Identifiable, Sendable {
     public var title: String { self == .picture ? "画面差异" : "字幕修改" }
 }
 
+public enum SubtitleZone: Int, CaseIterable, Identifiable, Sendable {
+    case bottom10 = 10
+    case bottom13 = 13
+    case bottom15 = 15
+    case bottom20 = 20
+
+    public static let standard = Self.bottom13
+    public var id: Self { self }
+    public var title: String { "底部 \(rawValue)%" }
+
+    var firstRow: Int {
+        let height = Double(DiffResult.gridHeight)
+        let boundary = height * (1 - Double(rawValue) / 100)
+        // The heat grid assigns each whole row by its center.
+        return Int(ceil(boundary - 0.5))
+    }
+}
+
 public struct IgnoreRegion: Hashable, Sendable {
     public let columns: Range<Int>
     public let rows: Range<Int>
@@ -37,8 +55,8 @@ public struct DifferenceMask: Sendable {
         self.init(cells: 0..<bottomCrop.includedCellCount, ignoring: ignoring)
     }
 
-    public init(track: DifferenceTrack, ignoring: [IgnoreRegion] = []) {
-        let split = BottomCrop.twenty.includedCellCount
+    public init(track: DifferenceTrack, subtitleZone: SubtitleZone = .standard, ignoring: [IgnoreRegion] = []) {
+        let split = subtitleZone.firstRow * DiffResult.gridWidth
         let cells = track == .picture ? 0..<split : split..<Self.cellCount
         self.init(cells: cells, ignoring: ignoring)
     }

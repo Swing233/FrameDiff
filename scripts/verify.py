@@ -80,7 +80,7 @@ def main():
         assert spans(picture_track) == spans(picture), spans(picture_track)
         subtitles = json.loads(run(executable, a, b, temp, "--track=subtitles"))
         assert spans(subtitles) == [("subtitle", 1, 169, 1, 0)], spans(subtitles)
-        check_cells(subtitles["changes"][0], (0, 63), (29, 35))
+        check_cells(subtitles["changes"][0], (0, 63), (31, 35))
         masked = json.loads(run(executable, a, b, temp, "--track=picture", "--ignore-black-tail",
                                 "--ignore-rect=0.69,0.07,0.22,0.28"))
         assert spans(masked) == [("removed", 0, 1, 0, None)], spans(masked)
@@ -89,6 +89,19 @@ def main():
         assert not spans(sub_masked), spans(sub_masked)
         assert all(item["cached"] for item in (picture_track, subtitles, masked, sub_masked))
     print("PASS one-frame head edit, subtitle mask, isolated flash, 24 black tail frames, independent tracks and multiple masks")
+
+    with tempfile.TemporaryDirectory(prefix="framediff-subtitle-zone-") as temp:
+        a = fixtures / "A-scope.mp4"
+        b = fixtures / "B-lower-graphic.mp4"
+        picture = json.loads(run(executable, a, b, temp, "--track=picture", "--ignore-black-tail"))
+        assert spans(picture) == [
+            ("removed", 0, 1, 0, None), ("visual", 91, 92, 91, 90), ("visual", 118, 119, 118, 117)
+        ], spans(picture)
+        check_cells(picture["changes"][1], (3, 20), (28, 30))
+        expanded = json.loads(run(executable, a, b, temp, "--track=picture", "--ignore-black-tail", "--subtitle-bottom=20"))
+        assert expanded["cached"]
+        assert spans(expanded) == [("removed", 0, 1, 0, None), ("visual", 118, 119, 118, 117)], spans(expanded)
+    print("PASS lower graphic stays in the picture track at 13%, with instant subtitle range adjustment")
 
     with tempfile.TemporaryDirectory(prefix="framediff-test-") as temp:
         tmp = Path(temp)

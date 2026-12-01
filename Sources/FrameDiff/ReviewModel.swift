@@ -41,6 +41,9 @@ final class ReviewModel: ObservableObject {
             if track != oldValue { restartDifferencePlayback() }
         }
     }
+    @Published var subtitleZone: SubtitleZone = .standard {
+        didSet { if subtitleZone != oldValue { updateMasks() } }
+    }
     private var pictureMask = DifferenceMask(track: .picture)
     private var subtitleMask = DifferenceMask(track: .subtitles)
     private(set) var gaps: [ChangeSpan] = []
@@ -417,8 +420,8 @@ final class ReviewModel: ObservableObject {
         subtitleSpans = []
         ignoredRegions = []
         drawingIgnoreRegion = false
-        pictureMask = DifferenceMask(track: .picture)
-        subtitleMask = DifferenceMask(track: .subtitles)
+        pictureMask = DifferenceMask(track: .picture, subtitleZone: subtitleZone)
+        subtitleMask = DifferenceMask(track: .subtitles, subtitleZone: subtitleZone)
         track = .picture
         gaps = []
         blackTailStart = Int.max
@@ -466,8 +469,8 @@ final class ReviewModel: ObservableObject {
     }
 
     private func updateMasks() {
-        pictureMask = DifferenceMask(track: .picture, ignoring: ignoredRegions)
-        subtitleMask = DifferenceMask(track: .subtitles, ignoring: ignoredRegions)
+        pictureMask = DifferenceMask(track: .picture, subtitleZone: subtitleZone, ignoring: ignoredRegions)
+        subtitleMask = DifferenceMask(track: .subtitles, subtitleZone: subtitleZone, ignoring: ignoredRegions)
         updateSpans()
     }
 

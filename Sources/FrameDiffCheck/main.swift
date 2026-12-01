@@ -2,7 +2,7 @@ import Foundation
 import FrameDiffCore
 
 guard CommandLine.arguments.count >= 3 else {
-    print("FrameDiffCheck A.mov B.mov [cache-directory] [--cancel] [--ignore-bottom=15] [--ignore-black-tail] [--track=picture|subtitles] [--ignore-rect=x,y,w,h] [--profile]")
+    print("FrameDiffCheck A.mov B.mov [cache-directory] [--cancel] [--ignore-bottom=15] [--ignore-black-tail] [--track=picture|subtitles] [--subtitle-bottom=13] [--ignore-rect=x,y,w,h] [--profile]")
     exit(2)
 }
 let args = CommandLine.arguments
@@ -20,7 +20,9 @@ let ignored = args.filter { $0.hasPrefix("--ignore-rect=") }.compactMap { argume
     guard rect.count == 4, rect.allSatisfy(\.isFinite) else { return nil }
     return IgnoreRegion(normalized: CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3]))
 }
-let mask = track.map { DifferenceMask(track: $0, ignoring: ignored) } ??
+let zone = args.first { $0.hasPrefix("--subtitle-bottom=") }
+    .flatMap { Int($0.split(separator: "=").last ?? "") }.flatMap(SubtitleZone.init) ?? .standard
+let mask = track.map { DifferenceMask(track: $0, subtitleZone: zone, ignoring: ignored) } ??
     DifferenceMask(bottomCrop: crop, ignoring: ignored)
 private let profile = args.contains("--profile") ? Profile() : nil
 
