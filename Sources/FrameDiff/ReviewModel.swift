@@ -34,6 +34,8 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var result: DiffResult?
     @Published private(set) var pictureSpans: [ChangeSpan] = []
     @Published private(set) var subtitleSpans: [ChangeSpan] = []
+    @Published private(set) var flashSpans: [ChangeSpan] = []
+    @Published private(set) var audioSpans: [ChangeSpan] = []
     @Published private(set) var ignoredRegions: [IgnoreRegion] = []
     @Published private(set) var drawingIgnoreRegion = false
     @Published var track: DifferenceTrack = .picture {
@@ -97,8 +99,15 @@ final class ReviewModel: ObservableObject {
     }
 
     var frame: DiffFrame? { result?.frames[selected] }
-    var spans: [ChangeSpan] { track == .picture ? pictureSpans : subtitleSpans }
-    var activeMask: DifferenceMask { track == .picture ? pictureMask : subtitleMask }
+    var spans: [ChangeSpan] {
+        switch track {
+        case .picture: pictureSpans
+        case .subtitles: subtitleSpans
+        case .flashes: flashSpans
+        case .audio: audioSpans
+        }
+    }
+    var activeMask: DifferenceMask { track == .subtitles ? subtitleMask : pictureMask }
     var currentChange: ChangeKind? {
         guard !ignoreBlackTail || selected < blackTailStart else { return nil }
         return frame?.change(threshold: sensitivity.threshold, mask: activeMask, track: track)
@@ -418,6 +427,8 @@ final class ReviewModel: ObservableObject {
         firstMatchedFrame = 0
         pictureSpans = []
         subtitleSpans = []
+        flashSpans = []
+        audioSpans = []
         ignoredRegions = []
         drawingIgnoreRegion = false
         pictureMask = DifferenceMask(track: .picture, subtitleZone: subtitleZone)
@@ -479,6 +490,10 @@ final class ReviewModel: ObservableObject {
                                        ignoreBlackTail: ignoreBlackTail) ?? []
         subtitleSpans = result?.changes(threshold: sensitivity.threshold, mask: subtitleMask,
                                         track: .subtitles, ignoreBlackTail: ignoreBlackTail) ?? []
+        flashSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask,
+                                     track: .flashes, ignoreBlackTail: ignoreBlackTail) ?? []
+        audioSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask,
+                                     track: .audio) ?? []
         restartDifferencePlayback()
     }
 

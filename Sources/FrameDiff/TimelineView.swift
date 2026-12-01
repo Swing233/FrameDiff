@@ -19,6 +19,8 @@ struct TimelineView: View {
                         trackLabel("B", color: palette.b)
                         trackButton(.picture, color: palette.visual)
                         trackButton(.subtitles, color: palette.subtitle)
+                        trackButton(.flashes, color: palette.flash)
+                        trackButton(.audio, color: palette.audio)
                     }.frame(width: 54, alignment: .leading)
                     timeline(result)
                 }
@@ -31,7 +33,7 @@ struct TimelineView: View {
                         Text("分析后可点击时间线定位画面")
                             .foregroundStyle(palette.dim).font(.system(size: 11)).padding(.leading, 11)
                     }
-                    .frame(height: 95)
+                    .frame(height: 129)
                 Color.clear.frame(height: 15)
             }
         }
@@ -54,6 +56,8 @@ struct TimelineView: View {
             legend(.removed)
             legend(.visual)
             legend(.subtitle)
+            legend(.flash)
+            legend(.audio)
             Rectangle().fill(palette.line).frame(width: 1, height: 15).padding(.horizontal, 5)
             Image(systemName: "minus.magnifyingglass").foregroundStyle(palette.secondary)
             Slider(value: zoomSlider, in: 1...6, step: 0.1) { Text("时间线缩放") }
@@ -104,7 +108,7 @@ struct TimelineView: View {
             let end = windowStart + length
             Canvas { context, size in
                 func x(_ seconds: Double) -> CGFloat { (seconds - windowStart) / length * size.width }
-                for (y, color) in [(22.0, palette.a), (39.0, palette.b), (56.0, palette.visual), (73.0, palette.subtitle)] {
+                for (y, color) in [(22.0, palette.a), (39.0, palette.b), (56.0, palette.visual), (73.0, palette.subtitle), (90.0, palette.flash), (107.0, palette.audio)] {
                     let rect = CGRect(x: 0, y: y, width: size.width, height: 13)
                     context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color.opacity(0.14)))
                 }
@@ -114,7 +118,7 @@ struct TimelineView: View {
                     let point = x(time)
                     var mark = Path()
                     mark.move(to: CGPoint(x: point, y: 17))
-                    mark.addLine(to: CGPoint(x: point, y: 89))
+                    mark.addLine(to: CGPoint(x: point, y: 123))
                     context.stroke(mark, with: .color(palette.line), lineWidth: 1)
                     if point + 63 < size.width {
                         let stamp = Text(timeLabel(time)).font(.system(size: 9, design: .monospaced))
@@ -133,7 +137,7 @@ struct TimelineView: View {
                     let rect = CGRect(x: left, y: y, width: max(2, right - left), height: 13)
                     context.fill(Path(rect), with: .color(palette.background))
                 }
-                for (spans, row) in [(model.pictureSpans, 56.0), (model.subtitleSpans, 73.0)] {
+                for (spans, row) in [(model.pictureSpans, 56.0), (model.subtitleSpans, 73.0), (model.flashSpans, 90.0), (model.audioSpans, 107.0)] {
                     for span in spans {
                         let startTime = result.frames[span.first].start
                         let endTime = result.end(of: span)
@@ -149,7 +153,7 @@ struct TimelineView: View {
                     let position = min(size.width - 1, max(1, x(playhead)))
                     var cursor = Path()
                     cursor.move(to: CGPoint(x: position, y: 14))
-                    cursor.addLine(to: CGPoint(x: position, y: 90))
+                    cursor.addLine(to: CGPoint(x: position, y: 124))
                     context.stroke(cursor, with: .color(palette.ink), lineWidth: 1.2)
                     var cap = Path()
                     cap.move(to: CGPoint(x: position - 4, y: 13))
@@ -166,7 +170,13 @@ struct TimelineView: View {
                 let seconds = windowStart + fraction * length
                 var index = result.index(at: seconds)
                 if value.startLocation.y >= 54 {
-                    let track: DifferenceTrack = value.startLocation.y >= 71 ? .subtitles : .picture
+                    let track: DifferenceTrack
+                    switch value.startLocation.y {
+                    case 105...: track = .audio
+                    case 88..<105: track = .flashes
+                    case 71..<88: track = .subtitles
+                    default: track = .picture
+                    }
                     if model.track != track { model.track = track }
                     // One-frame clips are drawn at least three points wide.
                     if let span = model.spans.first(where: {
@@ -193,7 +203,7 @@ struct TimelineView: View {
                 }
             }
         }
-        .frame(height: 91)
+        .frame(height: 125)
     }
 
     private func overview(_ result: DiffResult) -> some View {
@@ -203,7 +213,7 @@ struct TimelineView: View {
             Canvas { context, size in
                 let bounds = CGRect(x: 0, y: 1, width: size.width, height: 11)
                 context.fill(Path(roundedRect: bounds, cornerRadius: 3), with: .color(palette.background))
-                for (spans, row) in [(model.pictureSpans, 3.0), (model.subtitleSpans, 8.0)] {
+                for (spans, row) in [(model.pictureSpans, 1.5), (model.subtitleSpans, 4.0), (model.flashSpans, 6.5), (model.audioSpans, 9.0)] {
                     for span in spans {
                         let start = result.frames[span.first].start / duration * size.width
                         let end = result.end(of: span) / duration * size.width

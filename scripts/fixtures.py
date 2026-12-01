@@ -82,6 +82,13 @@ def encode(target, frames, crf=16):
             raise RuntimeError(f"ffmpeg failed while writing {target}")
 
 
+def attach_audio(source, output, expression):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
+                    "-f", "lavfi", "-i", f"aevalsrc={expression}:s=48000",
+                    "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "160k", "-shortest", str(output)], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
@@ -109,6 +116,11 @@ def main():
     encode(destination / "B-lower-graphic.mp4",
            (scope_shot(i, lower_graphic=True) if i < COUNT else Image.new("RGB", (W, H))
             for i in range(COUNT + 1)))
+
+    attach_audio(a, destination / "A-audio.mp4", "0.18*sin(2*PI*440*t)")
+    attach_audio(a, destination / "B-audio.mp4",
+                 r"if(between(t\,2\,3)\,0.02\,if(between(t\,6\,6.5)\,0\,0.18))"
+                 r"*sin(2*PI*if(between(t\,4\,5)\,2200\,440)*t)")
 
 
 if __name__ == "__main__":

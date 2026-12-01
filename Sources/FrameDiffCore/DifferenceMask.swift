@@ -3,9 +3,18 @@ import Foundation
 public enum DifferenceTrack: String, CaseIterable, Identifiable, Sendable {
     case picture = "画面"
     case subtitles = "字幕"
+    case flashes = "夹帧"
+    case audio = "音频"
 
     public var id: Self { self }
-    public var title: String { self == .picture ? "画面差异" : "字幕修改" }
+    public var title: String {
+        switch self {
+        case .picture: "画面差异"
+        case .subtitles: "字幕修改"
+        case .flashes: "夹帧候选"
+        case .audio: "音频差异"
+        }
+    }
 }
 
 public enum SubtitleZone: Int, CaseIterable, Identifiable, Sendable {

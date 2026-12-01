@@ -15,7 +15,7 @@ public enum Analyzer {
         let cache = try cacheDirectory.map { directory in
             let first = try identity(a)
             let second = try identity(b)
-            let key = SHA256.hash(data: Data("framediff-7\n\(first)\n\(second)".utf8))
+            let key = SHA256.hash(data: Data("framediff-9\n\(first)\n\(second)".utf8))
                 .map { String(format: "%02x", $0) }.joined()
             return (directory.appendingPathComponent(key).appendingPathExtension("plist"), first, second)
         }
@@ -28,6 +28,8 @@ public enum Analyzer {
         }
 
         let context = CIContext(options: [.cacheIntermediates: false])
+        async let audioReadA = AudioAnalysis.read(a)
+        async let audioReadB = AudioAnalysis.read(b)
         report("读取并逐帧比较", 0.02)
         async let firstReader = VideoScan(url: a, context: context)
         async let secondReader = VideoScan(url: b, context: context)
@@ -58,16 +60,35 @@ public enum Analyzer {
                 report("复核剪辑变动处", 0.90 + $0 * 0.08)
             }
         }
+        report("检测短暂夹帧", 0.99)
+        var flashA = FlashDetector.detect(first.signatures, infoA.frames)
+        var flashB = FlashDetector.detect(second.signatures, infoB.frames)
+        if let firstMatch = pairs.firstIndex(where: { $0.a != nil && $0.b != nil }),
+           let lastMatch = pairs.lastIndex(where: { $0.a != nil && $0.b != nil }) {
+            let edges = [(pairs[..<firstMatch], pairs[firstMatch]), (pairs[(lastMatch + 1)...], pairs[lastMatch])]
+            for (edge, neighbor) in edges {
+                FlashDetector.markBoundary(edge.prefix(4).compactMap(\.a), beside: neighbor.a,
+                                           signatures: first.signatures, frames: infoA.frames, black: first.black, into: &flashA)
+                FlashDetector.markBoundary(edge.prefix(4).compactMap(\.b), beside: neighbor.b,
+                                           signatures: second.signatures, frames: infoB.frames, black: second.black, into: &flashB)
+            }
+        }
+        report("检测音频差异", 0.99)
+        let (audioA, audioB) = try await (audioReadA, audioReadB)
+        let (audioStatus, audioFlags) = try AudioAnalysis.compare(audioA, audioB, infoA: infoA, infoB: infoB, pairs: pairs)
         var seconds = 0.0
         let frames = pairs.enumerated().map { index, pair in
             let duration = pair.b.map { infoB.frames[$0].duration } ?? infoA.frames[pair.a!].duration
             let black = (pair.a.map { first.black[$0] } ?? true) && (pair.b.map { second.black[$0] } ?? true)
             let frame = DiffFrame(a: pair.a, b: pair.b, start: seconds, duration: duration,
-                                  heat: details[index]?.heat, peak: details[index]?.peak ?? 0, isBlack: black)
+                                  heat: details[index]?.heat, peak: details[index]?.peak ?? 0, isBlack: black,
+                                  flashA: pair.a.map { flashA[$0] } ?? false,
+                                  flashB: pair.b.map { flashB[$0] } ?? false,
+                                  audioChanged: audioFlags[index])
             seconds += duration
             return frame
         }
-        let result = DiffResult(a: infoA, b: infoB, frames: frames)
+        let result = DiffResult(a: infoA, b: infoB, frames: frames, audioStatus: audioStatus)
         try Task.checkCancellation()
         if let (url, first, second) = cache {
             guard try identity(a) == first, try identity(b) == second else { throw AnalysisError.sourceChanged }

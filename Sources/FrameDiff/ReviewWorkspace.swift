@@ -6,6 +6,7 @@ struct ReviewWorkspace: View {
     private var palette: Palette { Palette(colorScheme) }
     @ObservedObject var model: ReviewModel
     @Binding var appearance: ReviewAppearance
+    let updateActivity: String?
     @ViewState private var dropTarget = false
 
     var body: some View {
@@ -55,6 +56,13 @@ struct ReviewWorkspace: View {
                 .background(palette.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
             Text("FrameDiff").font(.system(size: 17, weight: .semibold))
             Spacer()
+            if let updateActivity {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(updateActivity).font(.system(size: 11)).foregroundStyle(palette.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
             Menu {
                 Picker("界面外观", selection: $appearance) {
                     ForEach(ReviewAppearance.allCases) { style in
@@ -280,7 +288,7 @@ struct ReviewWorkspace: View {
                     ForEach(DifferenceTrack.allCases) { track in Text(track.rawValue).tag(track) }
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(width: 137)
-                .help("字幕修改轨独立显示当前字幕范围内的变化")
+                .help("切换画面、字幕、夹帧和音频轨道")
             }
             .padding(.horizontal, 13).frame(height: 31)
             HStack {
@@ -308,7 +316,7 @@ struct ReviewWorkspace: View {
                     Image(systemName: model.ready ? "checkmark.circle" : "list.bullet")
                         .font(.system(size: 23, weight: .light))
                         .foregroundStyle(model.ready ? palette.added : palette.dim)
-                    Text(model.ready ? "未发现差异" : "分析后显示差异片段")
+                    Text(emptyFindingsTitle)
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(palette.secondary)
                     Spacer()
                 }
@@ -353,7 +361,7 @@ struct ReviewWorkspace: View {
             HStack(spacing: 9) {
                 RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3, height: 30)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(span.kind.title).font(.system(size: 12, weight: .semibold))
+                    Text(findingTitle(span, result: result)).font(.system(size: 12, weight: .semibold))
                     Text(timeLabel(result.frames[span.first].start) + " – " + timeLabel(result.end(of: span)))
                         .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.secondary)
                 }
@@ -367,6 +375,20 @@ struct ReviewWorkspace: View {
         }
         .buttonStyle(.plain)
         .id(span.id)
+    }
+
+    private var emptyFindingsTitle: String {
+        guard let result = model.result else { return "分析后显示差异片段" }
+        return model.track == .audio ? result.audioStatus.title : "未发现差异"
+    }
+
+    private func findingTitle(_ span: ChangeSpan, result: DiffResult) -> String {
+        guard span.kind == .flash else { return span.kind.title }
+        let frames = result.frames[span.first..<span.end]
+        let inA = frames.contains(where: \.flashA)
+        let inB = frames.contains(where: \.flashB)
+        let version = inA && inB ? "A / B" : (inA ? "版本 A" : "版本 B")
+        return "\(span.kind.title) · \(version)"
     }
 
     private var footer: some View {

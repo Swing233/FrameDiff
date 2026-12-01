@@ -103,6 +103,26 @@ def main():
         assert spans(expanded) == [("removed", 0, 1, 0, None), ("visual", 118, 119, 118, 117)], spans(expanded)
     print("PASS lower graphic stays in the picture track at 13%, with instant subtitle range adjustment")
 
+    flash = fixtures / "B-flash.mp4"
+    unique_flash = json.loads(run(executable, reference, flash, "--track=flashes"))
+    both_flash = json.loads(run(executable, flash, flash, "--track=flashes"))
+    no_flash = json.loads(run(executable, reference, reference, "--track=flashes"))
+    assert spans(unique_flash) == spans(both_flash) == [("flash", 117, 118, 117, 117)]
+    assert not unique_flash["changes"][0]["flashA"] and unique_flash["changes"][0]["flashB"]
+    assert both_flash["changes"][0]["flashA"] and both_flash["changes"][0]["flashB"]
+    assert not spans(no_flash), spans(no_flash)
+    print("PASS isolated flash in one or both versions, and no flashes in unchanged content")
+
+    original_audio, revised_audio = fixtures / "A-audio.mp4", fixtures / "B-audio.mp4"
+    audio = json.loads(run(executable, original_audio, revised_audio, "--track=audio"))
+    assert audio["audioStatus"] == "analyzed"
+    assert spans(audio) == [
+        ("audio", 48, 72, 48, 48), ("audio", 96, 120, 96, 96), ("audio", 144, 156, 144, 144)
+    ], spans(audio)
+    assert not spans(json.loads(run(executable, original_audio, original_audio, "--track=audio")))
+    assert json.loads(run(executable, reference, reference, "--track=audio"))["audioStatus"] == "noAudio"
+    print("PASS audio level, frequency, quiet segment, identical audio and missing audio")
+
     with tempfile.TemporaryDirectory(prefix="framediff-test-") as temp:
         tmp = Path(temp)
         source = tmp / "editable.mp4"

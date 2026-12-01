@@ -22,16 +22,19 @@ fi
 
 swift build "${build_options[@]}" --product FrameDiff
 swift build "${build_options[@]}" --product FrameDiffCheck
+swift build "${build_options[@]}" --product FrameDiffUpdater
 bin="$(swift build "${build_options[@]}" --show-bin-path)"
 staging="$(mktemp -d "$output/.FrameDiff.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 
 app="$staging/FrameDiff.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp "$bin/FrameDiff" "$app/Contents/MacOS/FrameDiff"
-swift scripts/make-icon.swift "$app/Contents/Resources/AppIcon.icns"
+cp "$bin/FrameDiffUpdater" "$app/Contents/Helpers/FrameDiffUpdater"
+codesign --force --sign - "$app/Contents/Helpers/FrameDiffUpdater"
+swift -module-cache-path "$staging/icon-cache" scripts/make-icon.swift "$app/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --strict --deep "$app"
 ditto "$app" "$output/FrameDiff.app"
 printf '%s\n' "$output/FrameDiff.app" "$bin/FrameDiffCheck"

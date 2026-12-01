@@ -13,21 +13,10 @@ struct FrameDiffApp: App {
 
     var body: some Scene {
         Window("FrameDiff", id: "review") {
-            ReviewWorkspace(model: delegate.model, appearance: $appearance)
+            ReviewWorkspace(model: delegate.model, appearance: $appearance, updateActivity: updates.activity)
                 .frame(minWidth: 1020, minHeight: 700)
                 .preferredColorScheme(appearance.colorScheme)
-                .alert("FrameDiff 更新", isPresented: Binding(
-                    get: { updates.notice != nil },
-                    set: { if !$0 { updates.notice = nil } }
-                ), presenting: updates.notice) { notice in
-                    if let download = notice.download {
-                        Button("下载新版") { NSWorkspace.shared.open(download) }
-                    }
-                    Button("打开发布页") { NSWorkspace.shared.open(UpdateChecker.releasePage) }
-                    Button("关闭", role: .cancel) {}
-                } message: { notice in
-                    Text(notice.message)
-                }
+
         }
         .defaultSize(width: 1240, height: 820)
         .windowStyle(.hiddenTitleBar)
@@ -50,10 +39,12 @@ private struct ReviewCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            Button(updates.checking ? "正在检查更新…" : "检查更新…") {
-                Task { await updates.check() }
+            Button(updates.activity ?? "检查更新…") {
+                let sources = [model.a, model.b].compactMap { $0 }
+                Task { await updates.check(reopening: sources) }
             }
-            .disabled(updates.checking)
+            .keyboardShortcut("u", modifiers: [.command, .shift])
+            .disabled(updates.activity != nil)
         }
         CommandGroup(replacing: .newItem) {
             Button("导入视频…") { model.choose() }
@@ -116,7 +107,7 @@ enum ReviewAppearance: String, CaseIterable, Identifiable {
 struct Palette {
     let background, panel, raised, line: Color
     let ink, secondary, dim, accent, viewport: Color
-    let a, b, visual, added, removed, subtitle: Color
+    let a, b, visual, added, removed, subtitle, flash, audio: Color
 
     init(_ scheme: ColorScheme) {
         self = scheme == .dark ? Self.night : Self.day
@@ -125,7 +116,7 @@ struct Palette {
     private init(
         background: UInt32, panel: UInt32, raised: UInt32, line: UInt32,
         ink: UInt32, secondary: UInt32, dim: UInt32, accent: UInt32, viewport: UInt32,
-        a: UInt32, b: UInt32, visual: UInt32, added: UInt32, removed: UInt32, subtitle: UInt32
+        a: UInt32, b: UInt32, visual: UInt32, added: UInt32, removed: UInt32, subtitle: UInt32, flash: UInt32, audio: UInt32
     ) {
         self.background = Self.color(background)
         self.panel = Self.color(panel)
@@ -142,18 +133,20 @@ struct Palette {
         self.added = Self.color(added)
         self.removed = Self.color(removed)
         self.subtitle = Self.color(subtitle)
+        self.flash = Self.color(flash)
+        self.audio = Self.color(audio)
     }
 
     static let night = Palette(
         background: 0x111318, panel: 0x171a22, raised: 0x1f232c, line: 0x2c303b,
         ink: 0xebeff7, secondary: 0xa7b3ca, dim: 0x8492ab, accent: 0x9ba9ff, viewport: 0x0b0d11,
-        a: 0x6cc4f9, b: 0xb7a0ff, visual: 0xff6d6d, added: 0x4dcba7, removed: 0xfaab58, subtitle: 0xcf9cff
+        a: 0x6cc4f9, b: 0xb7a0ff, visual: 0xff6d6d, added: 0x4dcba7, removed: 0xfaab58, subtitle: 0xcf9cff, flash: 0x76caff, audio: 0xf992cc
     )
 
     private static let day = Palette(
         background: 0xf0f2f7, panel: 0xfafbfd, raised: 0xe6eaf3, line: 0xcfd6e3,
         ink: 0x20283b, secondary: 0x4f5c73, dim: 0x626e83, accent: 0x4356bc, viewport: 0xe9edf5,
-        a: 0x176995, b: 0x6345ad, visual: 0xb6323f, added: 0x1a775e, removed: 0x9e510b, subtitle: 0x7d43b0
+        a: 0x176995, b: 0x6345ad, visual: 0xb6323f, added: 0x1a775e, removed: 0x9e510b, subtitle: 0x7d43b0, flash: 0x215caa, audio: 0x993872
     )
 
     private static func color(_ rgb: UInt32) -> Color {
@@ -168,6 +161,8 @@ struct Palette {
         case .added: added
         case .removed: removed
         case .subtitle: subtitle
+        case .flash: flash
+        case .audio: audio
         }
     }
 }
