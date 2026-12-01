@@ -7,6 +7,7 @@ struct ReviewWorkspace: View {
     @ObservedObject var model: ReviewModel
     @Binding var appearance: ReviewAppearance
     let updateActivity: String?
+    let checkForUpdates: () -> Void
     @ViewState private var dropTarget = false
     @ViewState private var flashSource: FlashReviewSource?
 
@@ -64,6 +65,14 @@ struct ReviewWorkspace: View {
                     Text(updateActivity).font(.system(size: 11)).foregroundStyle(palette.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                .fixedSize()
+            } else {
+                Button(action: checkForUpdates) {
+                    Label("检查更新", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(ToolButtonStyle())
+                .fixedSize()
+                .help("检查并在应用内安装新版本")
             }
             Menu {
                 Picker("界面外观", selection: $appearance) {

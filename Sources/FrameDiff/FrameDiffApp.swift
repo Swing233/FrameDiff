@@ -13,14 +13,22 @@ struct FrameDiffApp: App {
 
     var body: some Scene {
         Window("FrameDiff", id: "review") {
-            ReviewWorkspace(model: delegate.model, appearance: $appearance, updateActivity: updates.activity)
+            ReviewWorkspace(model: delegate.model, appearance: $appearance,
+                            updateActivity: updates.activity, checkForUpdates: checkForUpdates)
                 .frame(minWidth: 1020, minHeight: 700)
                 .preferredColorScheme(appearance.colorScheme)
 
         }
         .defaultSize(width: 1240, height: 820)
         .windowStyle(.hiddenTitleBar)
-        .commands { ReviewCommands(model: delegate.model, updates: updates) }
+        .commands {
+            ReviewCommands(model: delegate.model, updateActivity: updates.activity, checkForUpdates: checkForUpdates)
+        }
+    }
+
+    private func checkForUpdates() {
+        let sources = [delegate.model.a, delegate.model.b].compactMap { $0 }
+        Task { await updates.check(reopening: sources) }
     }
 }
 
@@ -35,16 +43,14 @@ final class ReviewAppDelegate: NSObject, NSApplicationDelegate {
 
 private struct ReviewCommands: Commands {
     @ObservedObject var model: ReviewModel
-    @ObservedObject var updates: UpdateChecker
+    let updateActivity: String?
+    let checkForUpdates: () -> Void
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            Button(updates.activity ?? "检查更新…") {
-                let sources = [model.a, model.b].compactMap { $0 }
-                Task { await updates.check(reopening: sources) }
-            }
+            Button(updateActivity ?? "检查更新…", action: checkForUpdates)
             .keyboardShortcut("u", modifiers: [.command, .shift])
-            .disabled(updates.activity != nil)
+            .disabled(updateActivity != nil)
         }
         CommandGroup(replacing: .newItem) {
             Button("导入视频…") { model.choose() }
