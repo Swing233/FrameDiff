@@ -109,6 +109,8 @@ def main():
         ("A-scope.mp4", [("opening", [1])], [(0, 2 + 1 / 24)]),
         ("B-flash.mp4", [("flash", [118])], [(117 / 24 - 2, 118 / 24 + 2)]),
         ("B-flash-two.mp4", [("flash", [118, 119])], [(117 / 24 - 2, 119 / 24 + 2)]),
+        ("B-flash-repeated.mp4", [("flash", [301]), ("flash", [371]), ("flash", [501])],
+         [(300 / 24 - 2, 301 / 24 + 2), (370 / 24 - 2, 371 / 24 + 2), (500 / 24 - 2, 528 / 24)]),
         ("B-combined.mp4", [("flash", [142])], [(141 / 24 - 2, 187 / 24)]),
     ]:
         candidates = json.loads(run(executable, "--detect-flashes", fixtures / movie, "--preview"))
@@ -119,7 +121,7 @@ def main():
             assert abs(item["previewEnd"] - end) < 1e-6, item
             for frame in item["frames"]:
                 assert abs(frame["time"] - (frame["number"] - 1) / 24) < 1e-6, frame
-    print("PASS independent detection, exact frame previews, and 2s playback ranges clamped at the start and end")
+    print("PASS independent detection, 5s repeat suppression, exact frames, and clamped playback ranges")
 
     original_audio, revised_audio = fixtures / "A-audio.mp4", fixtures / "B-audio.mp4"
     audio = json.loads(run(executable, original_audio, revised_audio, "--track=audio"))

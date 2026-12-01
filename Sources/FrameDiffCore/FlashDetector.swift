@@ -21,6 +21,8 @@ public struct FlashCandidate: Codable, Sendable, Identifiable {
 public enum FlashDetector {
     private static let maxFrames = 3
     private static let maxDuration = 0.14
+    private static let repetitionWindow = 5.0
+    private static let repetitionCount = 3
 
     public static func scan(_ url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [FlashCandidate] {
         guard url.isFileURL else { throw AnalysisError.invalidSource }
@@ -77,7 +79,20 @@ public enum FlashDetector {
         if frames.count >= 4, isolatedEdge(last, neighbor: last - 1, remaining: [last - 2, last - 3]) {
             candidates.append(candidate(.closing, last..<(last + 1)))
         }
-        return candidates
+        return removingFrequentCandidates(candidates)
+    }
+
+    private static func removingFrequentCandidates(_ candidates: [FlashCandidate]) -> [FlashCandidate] {
+        guard candidates.count >= repetitionCount else { return candidates }
+        var frequent = [Bool](repeating: false, count: candidates.count)
+        // Any qualifying window contains a consecutive group of three candidates.
+        for first in 0...(candidates.count - repetitionCount) {
+            let last = first + repetitionCount - 1
+            if candidates[last].frames[0].time - candidates[first].frames[0].time <= repetitionWindow + 1e-9 {
+                for index in first...last { frequent[index] = true }
+            }
+        }
+        return candidates.enumerated().compactMap { frequent[$0.offset] ? nil : $0.element }
     }
 
     public static func preview(_ frame: FlashFrame, in url: URL) async throws -> CGImage {

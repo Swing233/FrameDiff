@@ -76,6 +76,14 @@ def two_frame_flash(index):
     return frame
 
 
+def repeated_flashes():
+    normal = shot(20)
+    flash = two_frame_flash(117)
+    # The first three span exactly five seconds, with a fourth in an overlapping window.
+    flashes = {12, 72, 132, 180, 300, 370, 500}
+    return (flash if index in flashes else normal for index in range(528))
+
+
 def encode(target, frames, crf=16):
     args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
             "-pixel_format", "rgb24", "-video_size", f"{W}x{H}", "-framerate", str(FPS),
@@ -113,6 +121,7 @@ def main():
     encode(destination / "B-text.mp4", (shot(i, revised=71 <= i < 93) for i in range(COUNT)))
     encode(destination / "B-flash.mp4", (shot(i, flash=i == 117) for i in range(COUNT)))
     encode(destination / "B-flash-two.mp4", (two_frame_flash(i) for i in range(COUNT)))
+    encode(destination / "B-flash-repeated.mp4", repeated_flashes())
     composite = [*range(-31, 63), *range(75, COUNT)]
     encode(destination / "B-combined.mp4",
            (shot(i, revised=90 <= i < 103, flash=i == 122, slate=i < 0) for i in composite))
