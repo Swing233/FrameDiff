@@ -103,15 +103,20 @@ def main():
         assert spans(expanded) == [("removed", 0, 1, 0, None), ("visual", 118, 119, 118, 117)], spans(expanded)
     print("PASS lower graphic stays in the picture track at 13%, with instant subtitle range adjustment")
 
-    flash = fixtures / "B-flash.mp4"
-    unique_flash = json.loads(run(executable, reference, flash, "--track=flashes"))
-    both_flash = json.loads(run(executable, flash, flash, "--track=flashes"))
-    no_flash = json.loads(run(executable, reference, reference, "--track=flashes"))
-    assert spans(unique_flash) == spans(both_flash) == [("flash", 117, 118, 117, 117)]
-    assert not unique_flash["changes"][0]["flashA"] and unique_flash["changes"][0]["flashB"]
-    assert both_flash["changes"][0]["flashA"] and both_flash["changes"][0]["flashB"]
-    assert not spans(no_flash), spans(no_flash)
-    print("PASS isolated flash in one or both versions, and no flashes in unchanged content")
+    for movie, expected in [
+        ("A-reference.mp4", []),
+        ("B-head-added.mp4", []),
+        ("A-scope.mp4", [("opening", [1])]),
+        ("B-flash.mp4", [("flash", [118])]),
+        ("B-flash-two.mp4", [("flash", [118, 119])]),
+    ]:
+        candidates = json.loads(run(executable, "--detect-flashes", fixtures / movie, "--preview"))
+        actual = [(item["kind"], [frame["number"] for frame in item["frames"]]) for item in candidates]
+        assert actual == expected, (movie, actual, expected)
+        for item in candidates:
+            for frame in item["frames"]:
+                assert abs(frame["time"] - (frame["number"] - 1) / 24) < 1e-6, frame
+    print("PASS independent detection and exact frame previews, including single and two-frame flashes and an isolated first frame")
 
     original_audio, revised_audio = fixtures / "A-audio.mp4", fixtures / "B-audio.mp4"
     audio = json.loads(run(executable, original_audio, revised_audio, "--track=audio"))

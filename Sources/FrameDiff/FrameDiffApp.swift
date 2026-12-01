@@ -107,7 +107,7 @@ enum ReviewAppearance: String, CaseIterable, Identifiable {
 struct Palette {
     let background, panel, raised, line: Color
     let ink, secondary, dim, accent, viewport: Color
-    let a, b, visual, added, removed, subtitle, flash, audio: Color
+    let a, b, visual, added, removed, subtitle, audio: Color
 
     init(_ scheme: ColorScheme) {
         self = scheme == .dark ? Self.night : Self.day
@@ -116,7 +116,7 @@ struct Palette {
     private init(
         background: UInt32, panel: UInt32, raised: UInt32, line: UInt32,
         ink: UInt32, secondary: UInt32, dim: UInt32, accent: UInt32, viewport: UInt32,
-        a: UInt32, b: UInt32, visual: UInt32, added: UInt32, removed: UInt32, subtitle: UInt32, flash: UInt32, audio: UInt32
+        a: UInt32, b: UInt32, visual: UInt32, added: UInt32, removed: UInt32, subtitle: UInt32, audio: UInt32
     ) {
         self.background = Self.color(background)
         self.panel = Self.color(panel)
@@ -133,20 +133,19 @@ struct Palette {
         self.added = Self.color(added)
         self.removed = Self.color(removed)
         self.subtitle = Self.color(subtitle)
-        self.flash = Self.color(flash)
         self.audio = Self.color(audio)
     }
 
     static let night = Palette(
         background: 0x111318, panel: 0x171a22, raised: 0x1f232c, line: 0x2c303b,
         ink: 0xebeff7, secondary: 0xa7b3ca, dim: 0x8492ab, accent: 0x9ba9ff, viewport: 0x0b0d11,
-        a: 0x6cc4f9, b: 0xb7a0ff, visual: 0xff6d6d, added: 0x4dcba7, removed: 0xfaab58, subtitle: 0xcf9cff, flash: 0x76caff, audio: 0xf992cc
+        a: 0x6cc4f9, b: 0xb7a0ff, visual: 0xff6d6d, added: 0x4dcba7, removed: 0xfaab58, subtitle: 0xcf9cff, audio: 0xf992cc
     )
 
     private static let day = Palette(
         background: 0xf0f2f7, panel: 0xfafbfd, raised: 0xe6eaf3, line: 0xcfd6e3,
         ink: 0x20283b, secondary: 0x4f5c73, dim: 0x626e83, accent: 0x4356bc, viewport: 0xe9edf5,
-        a: 0x176995, b: 0x6345ad, visual: 0xb6323f, added: 0x1a775e, removed: 0x9e510b, subtitle: 0x7d43b0, flash: 0x215caa, audio: 0x993872
+        a: 0x176995, b: 0x6345ad, visual: 0xb6323f, added: 0x1a775e, removed: 0x9e510b, subtitle: 0x7d43b0, audio: 0x993872
     )
 
     private static func color(_ rgb: UInt32) -> Color {
@@ -161,7 +160,6 @@ struct Palette {
         case .added: added
         case .removed: removed
         case .subtitle: subtitle
-        case .flash: flash
         case .audio: audio
         }
     }

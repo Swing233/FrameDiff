@@ -60,19 +60,6 @@ public enum Analyzer {
                 report("复核剪辑变动处", 0.90 + $0 * 0.08)
             }
         }
-        report("检测短暂夹帧", 0.99)
-        var flashA = FlashDetector.detect(first.signatures, infoA.frames)
-        var flashB = FlashDetector.detect(second.signatures, infoB.frames)
-        if let firstMatch = pairs.firstIndex(where: { $0.a != nil && $0.b != nil }),
-           let lastMatch = pairs.lastIndex(where: { $0.a != nil && $0.b != nil }) {
-            let edges = [(pairs[..<firstMatch], pairs[firstMatch]), (pairs[(lastMatch + 1)...], pairs[lastMatch])]
-            for (edge, neighbor) in edges {
-                FlashDetector.markBoundary(edge.prefix(4).compactMap(\.a), beside: neighbor.a,
-                                           signatures: first.signatures, frames: infoA.frames, black: first.black, into: &flashA)
-                FlashDetector.markBoundary(edge.prefix(4).compactMap(\.b), beside: neighbor.b,
-                                           signatures: second.signatures, frames: infoB.frames, black: second.black, into: &flashB)
-            }
-        }
         report("检测音频差异", 0.99)
         let (audioA, audioB) = try await (audioReadA, audioReadB)
         let (audioStatus, audioFlags) = try AudioAnalysis.compare(audioA, audioB, infoA: infoA, infoB: infoB, pairs: pairs)
@@ -82,8 +69,6 @@ public enum Analyzer {
             let black = (pair.a.map { first.black[$0] } ?? true) && (pair.b.map { second.black[$0] } ?? true)
             let frame = DiffFrame(a: pair.a, b: pair.b, start: seconds, duration: duration,
                                   heat: details[index]?.heat, peak: details[index]?.peak ?? 0, isBlack: black,
-                                  flashA: pair.a.map { flashA[$0] } ?? false,
-                                  flashB: pair.b.map { flashB[$0] } ?? false,
                                   audioChanged: audioFlags[index])
             seconds += duration
             return frame

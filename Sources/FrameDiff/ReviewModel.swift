@@ -34,7 +34,6 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var result: DiffResult?
     @Published private(set) var pictureSpans: [ChangeSpan] = []
     @Published private(set) var subtitleSpans: [ChangeSpan] = []
-    @Published private(set) var flashSpans: [ChangeSpan] = []
     @Published private(set) var audioSpans: [ChangeSpan] = []
     @Published private(set) var ignoredRegions: [IgnoreRegion] = []
     @Published private(set) var drawingIgnoreRegion = false
@@ -103,7 +102,6 @@ final class ReviewModel: ObservableObject {
         switch track {
         case .picture: pictureSpans
         case .subtitles: subtitleSpans
-        case .flashes: flashSpans
         case .audio: audioSpans
         }
     }
@@ -427,7 +425,6 @@ final class ReviewModel: ObservableObject {
         firstMatchedFrame = 0
         pictureSpans = []
         subtitleSpans = []
-        flashSpans = []
         audioSpans = []
         ignoredRegions = []
         drawingIgnoreRegion = false
@@ -490,8 +487,6 @@ final class ReviewModel: ObservableObject {
                                        ignoreBlackTail: ignoreBlackTail) ?? []
         subtitleSpans = result?.changes(threshold: sensitivity.threshold, mask: subtitleMask,
                                         track: .subtitles, ignoreBlackTail: ignoreBlackTail) ?? []
-        flashSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask,
-                                     track: .flashes, ignoreBlackTail: ignoreBlackTail) ?? []
         audioSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask,
                                      track: .audio) ?? []
         restartDifferencePlayback()

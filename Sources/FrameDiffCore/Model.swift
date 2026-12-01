@@ -30,7 +30,7 @@ public struct VideoInfo: Codable, Sendable {
 }
 
 public enum ChangeKind: String, Codable, Sendable {
-    case added, removed, visual, subtitle, flash, audio
+    case added, removed, visual, subtitle, audio
 
     public var title: String {
         switch self {
@@ -38,7 +38,6 @@ public enum ChangeKind: String, Codable, Sendable {
         case .removed: "删除"
         case .visual: "画面变化"
         case .subtitle: "字幕修改"
-        case .flash: "夹帧候选"
         case .audio: "音频差异"
         }
     }
@@ -53,12 +52,9 @@ public struct DiffFrame: Codable, Sendable {
     public let peak: UInt8
 
     public let isBlack: Bool
-    public let flashA: Bool
-    public let flashB: Bool
     public let audioChanged: Bool
 
     public func change(threshold: UInt8, mask: DifferenceMask, track: DifferenceTrack = .picture) -> ChangeKind? {
-        if track == .flashes { return flashA || flashB ? .flash : nil }
         if track == .audio { return audioChanged ? .audio : nil }
         if a == nil { return track == .picture ? .added : nil }
         if b == nil { return track == .picture ? .removed : nil }

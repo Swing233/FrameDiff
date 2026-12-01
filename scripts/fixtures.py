@@ -68,6 +68,14 @@ def scope_shot(index, lower_graphic=False):
     return frame
 
 
+def two_frame_flash(index):
+    frame = shot(index)
+    if 117 <= index <= 118:
+        colors = [(253, 250, 241), (253, 221, 124)]
+        ImageDraw.Draw(frame).rectangle((438, 24, 568, 133), fill=colors[index - 117])
+    return frame
+
+
 def encode(target, frames, crf=16):
     args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
             "-pixel_format", "rgb24", "-video_size", f"{W}x{H}", "-framerate", str(FPS),
@@ -104,6 +112,7 @@ def main():
     encode(destination / "B-head-removed.mp4", (shot(i) for i in range(23, COUNT)))
     encode(destination / "B-text.mp4", (shot(i, revised=71 <= i < 93) for i in range(COUNT)))
     encode(destination / "B-flash.mp4", (shot(i, flash=i == 117) for i in range(COUNT)))
+    encode(destination / "B-flash-two.mp4", (two_frame_flash(i) for i in range(COUNT)))
     composite = [*range(-31, 63), *range(75, COUNT)]
     encode(destination / "B-combined.mp4",
            (shot(i, revised=90 <= i < 103, flash=i == 122, slate=i < 0) for i in composite))

@@ -2,10 +2,27 @@ import Foundation
 import FrameDiffCore
 
 guard CommandLine.arguments.count >= 3 else {
-    print("FrameDiffCheck A.mov B.mov [cache-directory] [--cancel] [--ignore-bottom=15] [--ignore-black-tail] [--track=picture|subtitles|flashes|audio] [--subtitle-bottom=13] [--ignore-rect=x,y,w,h] [--profile]")
+    print("FrameDiffCheck A.mov B.mov [cache-directory] [--cancel] [--ignore-bottom=15] [--ignore-black-tail] [--track=picture|subtitles|audio] [--subtitle-bottom=13] [--ignore-rect=x,y,w,h] [--profile]")
+    print("FrameDiffCheck --detect-flashes SOURCE.mov [--preview]")
     exit(2)
 }
 let args = CommandLine.arguments
+if args[1] == "--detect-flashes" {
+    do {
+        let source = URL(fileURLWithPath: args[2])
+        let candidates = try await FlashDetector.scan(source)
+        if args.contains("--preview") {
+            for candidate in candidates {
+                for frame in candidate.frames { _ = try await FlashDetector.preview(frame, in: source) }
+            }
+        }
+        print(String(decoding: try JSONEncoder().encode(candidates), as: UTF8.self))
+    } catch {
+        FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+        exit(1)
+    }
+    exit(0)
+}
 let a = URL(fileURLWithPath: args[1])
 let b = URL(fileURLWithPath: args[2])
 let cache = args.dropFirst(3).first { !$0.hasPrefix("--") }.map { URL(fileURLWithPath: $0) }
@@ -14,7 +31,7 @@ let cropSetting = args.first { $0.hasPrefix("--ignore-bottom=") }
 let crop = cropSetting.flatMap { Int($0.split(separator: "=").last ?? "") }.flatMap(BottomCrop.init) ?? .none
 let ignoreBlackTail = args.contains("--ignore-black-tail")
 let trackNames: [String: DifferenceTrack] = [
-    "picture": .picture, "subtitles": .subtitles, "flashes": .flashes, "audio": .audio
+    "picture": .picture, "subtitles": .subtitles, "audio": .audio
 ]
 let track = args.first { $0.hasPrefix("--track=") }.flatMap { trackNames[String($0.dropFirst("--track=".count))] }
 let ignored = args.filter { $0.hasPrefix("--ignore-rect=") }.compactMap { argument -> IgnoreRegion? in
@@ -53,7 +70,7 @@ do {
         let cells = first.heat.map { mask.visibleHeat($0).enumerated().filter { $0.element >= threshold }.map { $0.offset } }
         return ["kind": span.kind.rawValue, "first": span.first, "end": span.end, "time": first.start,
                 "a": first.a as Any? ?? NSNull(), "b": first.b as Any? ?? NSNull(),
-                "peak": first.peak, "cells": cells ?? [], "flashA": first.flashA, "flashB": first.flashB]
+                "peak": first.peak, "cells": cells ?? []]
     }
     let summary: [String: Any] = ["a": result.a.frames.count, "b": result.b.frames.count,
         "count": result.frames.count, "cached": outcome.cached,

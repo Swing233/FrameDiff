@@ -1,13 +1,54 @@
+import AVFoundation
+import CoreImage
 import Foundation
 
-enum FlashDetector {
+public struct FlashFrame: Codable, Sendable, Identifiable {
+    public var id: Int { number }
+    public let number: Int
+    public let time: Double
+}
+
+public struct FlashCandidate: Codable, Sendable, Identifiable {
+    public enum Kind: String, Codable, Sendable { case flash, opening, closing }
+
+    public var id: Int { frames[0].number }
+    public let kind: Kind
+    public let frames: [FlashFrame]
+}
+
+public enum FlashDetector {
     private static let maxFrames = 3
     private static let maxDuration = 0.14
 
-    static func detect(_ signatures: [Signature], _ frames: [FrameStamp]) -> [Bool] {
-        var found = [Bool](repeating: false, count: frames.count)
+    public static func scan(_ url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [FlashCandidate] {
+        guard url.isFileURL else { throw AnalysisError.invalidSource }
+        try Task.checkCancellation()
+        let context = CIContext(options: [.cacheIntermediates: false])
+        let scan = try await VideoScan(url: url, context: context)
+        var pixels = [UInt8](repeating: 0, count: VideoScan.byteCount)
+        while try scan.next(into: &pixels) {
+            if scan.frames.count.isMultiple(of: 32) { progress(min(0.98, scan.fraction)) }
+        }
+        let frames = try scan.videoInfo().frames
+        let signatures = scan.signatures
+        var candidates: [FlashCandidate] = []
+
+        func candidate(_ kind: FlashCandidate.Kind, _ range: Range<Int>) -> FlashCandidate {
+            FlashCandidate(kind: kind, frames: range.map { FlashFrame(number: $0 + 1, time: frames[$0].time) })
+        }
+
+        func isolatedEdge(_ index: Int, neighbor: Int, remaining: [Int]) -> Bool {
+            !scan.black[index] && frames[index].duration <= maxDuration &&
+                signatures[index].cost(to: signatures[neighbor]) >= 24 &&
+                remaining.allSatisfy { signatures[$0].cost(to: signatures[neighbor]) <= 7 }
+        }
+
+        if frames.count >= 4, isolatedEdge(0, neighbor: 1, remaining: [2, 3]) {
+            candidates.append(candidate(.opening, 0..<1))
+        }
         var start = 1
         while start + 1 < frames.count {
+            try Task.checkCancellation()
             let before = signatures[start - 1]
             for count in 1...min(maxFrames, frames.count - start - 1) {
                 let end = start + count
@@ -15,25 +56,35 @@ enum FlashDetector {
                 if frames[end].time - frames[start].time > maxDuration { break }
                 guard before.cost(to: after) <= 7 else { continue }
                 if (start..<end).allSatisfy({ isExcursion(signatures[$0], before: before, after: after) }) {
-                    for index in start..<end { found[index] = true }
+                    candidates.append(candidate(.flash, start..<end))
                     start = end - 1
                     break
                 }
             }
             start += 1
         }
-        return found
+        let last = frames.count - 1
+        if frames.count >= 4, isolatedEdge(last, neighbor: last - 1, remaining: [last - 2, last - 3]) {
+            candidates.append(candidate(.closing, last..<(last + 1)))
+        }
+        return candidates
     }
 
-    static func markBoundary(
-        _ indices: [Int], beside adjacent: Int?, signatures: [Signature], frames: [FrameStamp],
-        black: [Bool], into found: inout [Bool]
-    ) {
-        guard let adjacent, !indices.isEmpty, indices.count <= maxFrames,
-              indices.reduce(0.0, { $0 + frames[$1].duration }) <= maxDuration,
-              indices.allSatisfy({ !black[$0] && signatures[$0].cost(to: signatures[adjacent]) >= 16 })
-        else { return }
-        for index in indices { found[index] = true }
+    public static func preview(_ frame: FlashFrame, in url: URL) async throws -> CGImage {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw AnalysisError.noVideo }
+        let timescale = try await track.load(.naturalTimeScale)
+        guard timescale > 0 else { throw AnalysisError.invalidFrameTimes }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1280, height: 1280)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        // Using the video track's time units avoids rounding across a frame boundary.
+        let time = CMTime(seconds: frame.time, preferredTimescale: timescale)
+        let (image, actualTime) = try await generator.image(at: time)
+        guard abs(actualTime.seconds - frame.time) <= 0.000_001 else { throw AnalysisError.decode }
+        return image
     }
 
     private static func isExcursion(_ sample: Signature, before: Signature, after: Signature) -> Bool {

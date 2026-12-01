@@ -77,9 +77,7 @@ struct ComparisonViewer: View {
             HStack {
                 Text("版本 \(side.rawValue)").foregroundStyle(side == .a ? palette.a : palette.b)
                 Spacer()
-                if kind == .flash, side == .a ? comparison.flashA : comparison.flashB {
-                    Text(ChangeKind.flash.title).foregroundStyle(palette.flash)
-                } else if let kind, kind == .added || kind == .removed, available {
+                if let kind, kind == .added || kind == .removed, available {
                     Text(kind.title).foregroundStyle(palette.change(kind))
                 }
             }

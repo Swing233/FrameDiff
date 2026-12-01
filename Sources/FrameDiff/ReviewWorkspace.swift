@@ -8,6 +8,7 @@ struct ReviewWorkspace: View {
     @Binding var appearance: ReviewAppearance
     let updateActivity: String?
     @ViewState private var dropTarget = false
+    @ViewState private var flashSource: FlashReviewSource?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,6 +38,7 @@ struct ReviewWorkspace: View {
         .background(palette.background)
         .foregroundStyle(palette.ink)
         .tint(palette.accent)
+        .sheet(item: $flashSource) { FlashReviewSheet(source: $0) }
         .alert("无法分析这组视频", isPresented: Binding(
             get: { model.error != nil },
             set: { if !$0 { model.dismissError() } }
@@ -96,17 +98,24 @@ struct ReviewWorkspace: View {
     private var sources: some View {
         HStack(spacing: 8) {
             SourceCard(side: .a, url: model.a, info: model.result?.a,
-                       select: { model.choose(.a) }, remove: { model.remove(.a) }) { model.load($0, into: .a) }
+                       select: { model.choose(.a) }, remove: { model.remove(.a) },
+                       detectFlashes: { showFlashReview(.a, url: $0) }) { model.load($0, into: .a) }
             Button { model.swapVersions() } label: { Image(systemName: "arrow.left.arrow.right") }
                 .buttonStyle(ToolButtonStyle())
                 .disabled(model.a == nil || model.b == nil)
                 .help("交换版本 A 与 B")
             SourceCard(side: .b, url: model.b, info: model.result?.b,
-                       select: { model.choose(.b) }, remove: { model.remove(.b) }) { model.load($0, into: .b) }
+                       select: { model.choose(.b) }, remove: { model.remove(.b) },
+                       detectFlashes: { showFlashReview(.b, url: $0) }) { model.load($0, into: .b) }
         }
         .padding(.horizontal, 15).padding(.vertical, 9)
         .background(palette.background)
         .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
+    }
+
+    private func showFlashReview(_ side: Side, url: URL) {
+        if model.playing { model.togglePlayback() }
+        flashSource = FlashReviewSource(side: side, url: url)
     }
 
     private var viewerTools: some View {
@@ -288,7 +297,7 @@ struct ReviewWorkspace: View {
                     ForEach(DifferenceTrack.allCases) { track in Text(track.rawValue).tag(track) }
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(width: 137)
-                .help("切换画面、字幕、夹帧和音频轨道")
+                .help("切换画面、字幕和音频轨道")
             }
             .padding(.horizontal, 13).frame(height: 31)
             HStack {
@@ -361,7 +370,7 @@ struct ReviewWorkspace: View {
             HStack(spacing: 9) {
                 RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3, height: 30)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(findingTitle(span, result: result)).font(.system(size: 12, weight: .semibold))
+                    Text(span.kind.title).font(.system(size: 12, weight: .semibold))
                     Text(timeLabel(result.frames[span.first].start) + " – " + timeLabel(result.end(of: span)))
                         .font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.secondary)
                 }
@@ -380,15 +389,6 @@ struct ReviewWorkspace: View {
     private var emptyFindingsTitle: String {
         guard let result = model.result else { return "分析后显示差异片段" }
         return model.track == .audio ? result.audioStatus.title : "未发现差异"
-    }
-
-    private func findingTitle(_ span: ChangeSpan, result: DiffResult) -> String {
-        guard span.kind == .flash else { return span.kind.title }
-        let frames = result.frames[span.first..<span.end]
-        let inA = frames.contains(where: \.flashA)
-        let inB = frames.contains(where: \.flashB)
-        let version = inA && inB ? "A / B" : (inA ? "版本 A" : "版本 B")
-        return "\(span.kind.title) · \(version)"
     }
 
     private var footer: some View {
@@ -420,6 +420,7 @@ struct SourceCard: View {
     let info: VideoInfo?
     let select: () -> Void
     let remove: () -> Void
+    let detectFlashes: (URL) -> Void
     let drop: ([URL]) -> Void
     @ViewState private var hovered = false
     private var tone: Color { side == .a ? palette.a : palette.b }
@@ -451,7 +452,14 @@ struct SourceCard: View {
             }
             .buttonStyle(.plain)
             .help(url?.path ?? "选择版本 \(side.rawValue)")
-            if url != nil {
+            if let url {
+                Button { detectFlashes(url) } label: {
+                    Label("检测夹帧", systemImage: "bolt.rectangle")
+                }
+                .buttonStyle(ToolButtonStyle())
+                .fixedSize()
+                .accessibilityLabel("检测版本 \(side.rawValue) 的夹帧")
+                .help("逐帧检测版本 \(side.rawValue) 并查看原始画面")
                 Button(action: remove) { Image(systemName: "xmark") }.buttonStyle(ToolButtonStyle())
                     .help("移除版本 \(side.rawValue)")
             }
