@@ -18,6 +18,11 @@ public struct FlashCandidate: Codable, Sendable, Identifiable {
     public let previewEnd: Double
 }
 
+public struct FlashScanResult: Sendable {
+    public let candidates: [FlashCandidate]
+    public let frames: [FlashFrame]
+}
+
 public enum FlashDetector {
     private static let maxFrames = 3
     private static let maxDuration = 0.14
@@ -25,6 +30,10 @@ public enum FlashDetector {
     private static let repetitionCount = 3
 
     public static func scan(_ url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [FlashCandidate] {
+        try await scanVideo(url, progress: progress).candidates
+    }
+
+    public static func scanVideo(_ url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> FlashScanResult {
         guard url.isFileURL else { throw AnalysisError.invalidSource }
         try Task.checkCancellation()
         let context = CIContext(options: [.cacheIntermediates: false])
@@ -79,7 +88,10 @@ public enum FlashDetector {
         if frames.count >= 4, isolatedEdge(last, neighbor: last - 1, remaining: [last - 2, last - 3]) {
             candidates.append(candidate(.closing, last..<(last + 1)))
         }
-        return removingFrequentCandidates(candidates)
+        return FlashScanResult(
+            candidates: removingFrequentCandidates(candidates),
+            frames: frames.enumerated().map { FlashFrame(number: $0.offset + 1, time: $0.element.time) }
+        )
     }
 
     private static func removingFrequentCandidates(_ candidates: [FlashCandidate]) -> [FlashCandidate] {

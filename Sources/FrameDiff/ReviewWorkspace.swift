@@ -10,6 +10,7 @@ struct ReviewWorkspace: View {
     let checkForUpdates: () -> Void
     @ViewState private var dropTarget = false
     @ViewState private var flashSource: FlashReviewSource?
+    @ViewState private var subtitleDraft: SubtitleZone?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +21,7 @@ struct ReviewWorkspace: View {
                     viewerTools
                     Divider().overlay(palette.line)
                     if model.ready {
-                        ComparisonViewer(model: model)
+                        ComparisonViewer(model: model, subtitlePreview: subtitleDraft)
                     } else {
                         emptyViewer
                     }
@@ -39,7 +40,19 @@ struct ReviewWorkspace: View {
         .background(palette.background)
         .foregroundStyle(palette.ink)
         .tint(palette.accent)
-        .sheet(item: $flashSource) { FlashReviewSheet(source: $0) }
+        .sheet(item: $flashSource) { source in
+            FlashReviewSheet(source: source, scan: model.flashScan(for: source.side))
+        }
+        .onChange(of: model.a) { _, _ in
+            if flashSource?.side == .a { flashSource = nil }
+        }
+        .onChange(of: model.b) { _, _ in
+            if flashSource?.side == .b { flashSource = nil }
+        }
+        .onDisappear { model.stopSoloPlayback() }
+        .onChange(of: model.ready) { _, ready in
+            if !ready { subtitleDraft = nil }
+        }
         .alert("无法分析这组视频", isPresented: Binding(
             get: { model.error != nil },
             set: { if !$0 { model.dismissError() } }
@@ -123,14 +136,18 @@ struct ReviewWorkspace: View {
     }
 
     private func showFlashReview(_ side: Side, url: URL) {
+        model.stopSoloPlayback()
         if model.playing { model.togglePlayback() }
+        model.flashScan(for: side).startIfIdle(url)
         flashSource = FlashReviewSource(side: side, url: url)
     }
 
     private var viewerTools: some View {
         HStack(spacing: 3) {
             ForEach(CompareMode.allCases) { mode in
-                Button { model.mode = mode } label: { Label(mode.rawValue, systemImage: mode.icon) }
+                Button {
+                    model.selectMode(mode)
+                } label: { Label(mode.rawValue, systemImage: mode.icon) }
                     .buttonStyle(ToolButtonStyle(active: model.mode == mode))
             }
             Spacer()
@@ -139,7 +156,7 @@ struct ReviewWorkspace: View {
             }
             .buttonStyle(ToolButtonStyle(active: model.drawingIgnoreRegion))
             .help("在画面上拖动框选，对整组视频生效")
-            .disabled(!model.ready)
+            .disabled(!model.ready || model.soloSide != nil)
             if !model.ignoredRegions.isEmpty {
                 Menu {
                     ForEach(Array(model.ignoredRegions.enumerated()), id: \.element) { index, region in
@@ -153,16 +170,6 @@ struct ReviewWorkspace: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("管理已忽略的选区")
-            }
-            if model.mode == .ab && model.ready {
-                ForEach(Side.allCases, id: \.self) { side in
-                    Button(side.title) { model.abSide = side }
-                        .buttonStyle(ToolButtonStyle(active: model.abSide == side))
-                }
-            } else if model.mode == .wipe && model.ready {
-                Button("居中") { model.wipe = 0.5 }
-                    .buttonStyle(ToolButtonStyle())
-                    .help("将分屏线移回中央")
             }
         }
         .padding(.horizontal, 12)
@@ -250,19 +257,9 @@ struct ReviewWorkspace: View {
                     .help("两侧显示同一对画面，各自保留源时间")
                     .padding(.leading, 7)
             }
-            Menu {
-                Picker("监听音频", selection: $model.audio) {
-                    ForEach(AudioSource.allCases) { source in Text(source.title).tag(source) }
-                }
-            } label: {
-                Image(systemName: model.audio == .muted ? "speaker.slash" : "speaker.wave.2")
-                    .foregroundStyle(palette.secondary)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("监听版本音频")
-            .disabled(!model.ready)
-            .padding(.leading, 6)
+            AudioMonitorSwitch(source: $model.audio)
+                .disabled(!model.ready || model.soloSide != nil)
+                .padding(.leading, 6)
         }
         .font(.system(size: 11, design: .monospaced))
         .padding(.horizontal, 11)
@@ -312,21 +309,10 @@ struct ReviewWorkspace: View {
             HStack {
                 Text("字幕范围").font(.system(size: 11)).foregroundStyle(palette.secondary)
                 Spacer()
-                Picker("字幕范围", selection: $model.subtitleZone) {
-                    ForEach(SubtitleZone.allCases) { zone in Text(zone.title).tag(zone) }
-                }
-                .labelsHidden().frame(width: 137)
-                .help("从有效画面的底边向上计算；范围外的差异归入画面轨")
+                subtitleSlider
             }
-            .padding(.horizontal, 13).frame(height: 31)
+            .padding(.horizontal, 13).frame(height: 39)
             .disabled(!model.ready)
-            Toggle("忽略片尾纯黑余量", isOn: $model.ignoreBlackTail)
-                .toggleStyle(.switch).controlSize(.mini)
-                .font(.system(size: 12)).padding(.horizontal, 13).padding(.bottom, 7)
-                .help("只过滤视频最后没有对应画面的连续纯黑帧")
-            Toggle("仅播放差异片段", isOn: $model.changesOnly)
-                .toggleStyle(.switch).controlSize(.mini)
-                .font(.system(size: 12)).padding(.horizontal, 13).padding(.bottom, 10)
             Divider().overlay(palette.line)
             if model.spans.isEmpty {
                 VStack(spacing: 8) {
@@ -370,6 +356,41 @@ struct ReviewWorkspace: View {
             .padding(.horizontal, 5).frame(height: 42)
         }
         .background(palette.panel)
+    }
+
+    private var subtitleSlider: some View {
+        let zone = subtitleDraft ?? model.subtitleZone
+        let range = SubtitleZone.allowedRange
+        let value = Binding(get: { Double((subtitleDraft ?? model.subtitleZone).rawValue) }, set: { value in
+            guard let zone = SubtitleZone(rawValue: Int(value.rounded())) else { return }
+            if subtitleDraft != nil {
+                subtitleDraft = zone
+            } else {
+                model.subtitleZone = zone
+            }
+        })
+        return HStack(spacing: 6) {
+            Slider(value: value, in: Double(range.lowerBound)...Double(range.upperBound), step: 1) {
+                Text("字幕范围")
+            } onEditingChanged: { editing in
+                if editing {
+                    model.stopSoloPlayback()
+                    subtitleDraft = model.subtitleZone
+                } else if let subtitleDraft {
+                    model.subtitleZone = subtitleDraft
+                    self.subtitleDraft = nil
+                }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .accessibilityValue(zone.title)
+            .help("拖动时会在画面上预览字幕范围")
+            Text("\(zone.rawValue)%")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(palette.secondary)
+                .accessibilityHidden(true)
+        }
+        .frame(width: 137)
     }
 
     private func finding(_ span: ChangeSpan, result: DiffResult) -> some View {

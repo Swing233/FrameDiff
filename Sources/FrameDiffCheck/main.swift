@@ -10,13 +10,15 @@ let args = CommandLine.arguments
 if args[1] == "--detect-flashes" {
     do {
         let source = URL(fileURLWithPath: args[2])
-        let candidates = try await FlashDetector.scan(source)
+        let result = try await FlashDetector.scanVideo(source)
         if args.contains("--preview") {
-            for candidate in candidates {
-                for frame in candidate.frames { _ = try await FlashDetector.preview(frame, in: source) }
+            for candidate in result.candidates {
+                let first = max(0, candidate.frames[0].number - 2)
+                let last = min(result.frames.count - 1, candidate.frames[candidate.frames.count - 1].number)
+                for frame in result.frames[first...last] { _ = try await FlashDetector.preview(frame, in: source) }
             }
         }
-        print(String(decoding: try JSONEncoder().encode(candidates), as: UTF8.self))
+        print(String(decoding: try JSONEncoder().encode(result.candidates), as: UTF8.self))
     } catch {
         FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
         exit(1)

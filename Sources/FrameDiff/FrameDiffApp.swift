@@ -59,7 +59,7 @@ private struct ReviewCommands: Commands {
         CommandMenu("审查") {
             Button("播放 / 暂停") { model.togglePlayback() }
                 .keyboardShortcut(.space, modifiers: [])
-                .disabled(!model.ready)
+                .disabled(!model.ready && model.soloSide == nil)
             Button("上一帧") { model.step(-1) }
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .disabled(!model.ready)
@@ -73,12 +73,6 @@ private struct ReviewCommands: Commands {
             Button("下一个差异") { model.jumpChange(1) }
                 .keyboardShortcut("]", modifiers: [])
                 .disabled(model.spans.isEmpty)
-            Button("切换修改前后画面") {
-                model.mode = .ab
-                model.abSide = model.abSide == .a ? .b : .a
-            }
-            .keyboardShortcut("v", modifiers: [])
-            .disabled(!model.ready)
         }
     }
 }

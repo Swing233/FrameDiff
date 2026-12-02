@@ -121,7 +121,7 @@ def main():
             assert abs(item["previewEnd"] - end) < 1e-6, item
             for frame in item["frames"]:
                 assert abs(frame["time"] - (frame["number"] - 1) / 24) < 1e-6, frame
-    print("PASS independent detection, 5s repeat suppression, exact frames, and clamped playback ranges")
+    print("PASS independent detection, 5s repeat suppression, candidate and neighboring frames, clamped playback ranges")
 
     original_audio, revised_audio = fixtures / "A-audio.mp4", fixtures / "B-audio.mp4"
     audio = json.loads(run(executable, original_audio, revised_audio, "--track=audio"))

@@ -10,8 +10,8 @@
     <key>CFBundleName</key><string>FrameDiff</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleShortVersionString</key><string>0.1.11</string>
-    <key>CFBundleVersion</key><string>12</string>
+    <key>CFBundleShortVersionString</key><string>0.1.12</string>
+    <key>CFBundleVersion</key><string>13</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
     <key>LSMinimumSystemVersion</key><string>15.6</string>
     <key>NSHighResolutionCapable</key><true/>

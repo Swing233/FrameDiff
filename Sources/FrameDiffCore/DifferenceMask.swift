@@ -15,15 +15,16 @@ public enum DifferenceTrack: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum SubtitleZone: Int, CaseIterable, Identifiable, Sendable {
-    case bottom10 = 10
-    case bottom13 = 13
-    case bottom15 = 15
-    case bottom20 = 20
-
-    public static let standard = Self.bottom13
-    public var id: Self { self }
+public struct SubtitleZone: RawRepresentable, Equatable, Sendable {
+    public static let allowedRange = 10...20
+    public static let standard = Self(rawValue: 13)!
+    public let rawValue: Int
     public var title: String { "底部 \(rawValue)%" }
+
+    public init?(rawValue: Int) {
+        guard Self.allowedRange.contains(rawValue) else { return nil }
+        self.rawValue = rawValue
+    }
 
     var firstRow: Int {
         let height = Double(DiffResult.gridHeight)

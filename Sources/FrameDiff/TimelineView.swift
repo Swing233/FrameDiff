@@ -182,7 +182,7 @@ struct TimelineView: View {
                         return start <= seconds && seconds < end
                     }), index >= span.end { index = span.first }
                 }
-                if index != model.selected || model.playing { model.locate(index) }
+                if index != model.selected || model.playing || model.soloSide != nil { model.locate(index) }
             })
             .background {
                 TimelineWheel { action in handleWheel(action, result: result) }

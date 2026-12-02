@@ -12,20 +12,18 @@ enum Side: CaseIterable, Hashable {
 }
 
 enum CompareMode: String, CaseIterable, Identifiable {
-    case boxes = "红框", heat = "热图", wipe = "滑动分屏", ab = "前后切换"
+    case boxes = "红框", heat = "热图"
     var id: Self { self }
     var icon: String {
         switch self {
         case .boxes: "viewfinder"
         case .heat: "flame"
-        case .wipe: "rectangle.split.2x1"
-        case .ab: "arrow.left.arrow.right"
         }
     }
 }
 
 enum AudioSource: CaseIterable, Identifiable {
-    case muted, a, b
+    case a, muted, b
     var id: Self { self }
 
     var title: String {
@@ -47,64 +45,56 @@ final class ReviewModel: ObservableObject {
     @Published private(set) var audioSpans: [ChangeSpan] = []
     @Published private(set) var ignoredRegions: [IgnoreRegion] = []
     @Published private(set) var drawingIgnoreRegion = false
-    @Published var track: DifferenceTrack = .picture {
-        didSet {
-            if track != oldValue { restartDifferencePlayback() }
-        }
-    }
+    @Published var track: DifferenceTrack = .picture
     @Published var subtitleZone: SubtitleZone = .standard {
         didSet { if subtitleZone != oldValue { updateMasks() } }
     }
     private var pictureMask = DifferenceMask(track: .picture)
     private var subtitleMask = DifferenceMask(track: .subtitles)
     private(set) var gaps: [ChangeSpan] = []
-    private(set) var blackTailStart = Int.max
     @Published private(set) var selected = 0
     @Published private(set) var progress: AnalysisProgress?
     @Published private(set) var status: String?
     @Published private(set) var error: String?
     @Published private(set) var playing = false
+    @Published private(set) var soloSide: Side?
+    @Published private(set) var soloPlaying = false
+    @Published private(set) var expandedSide: Side?
     @Published private(set) var positioning = false
-    @Published var mode: CompareMode = .boxes
-    @Published var wipe = 0.5
-    @Published var abSide: Side = .b
+    @Published private(set) var mode: CompareMode = .boxes
     @Published var sensitivity: Sensitivity = .standard {
         didSet { updateSpans() }
     }
-    @Published var ignoreBlackTail = false {
-        didSet { updateSpans() }
-    }
-    @Published var changesOnly = false {
-        didSet {
-            if playing {
-                stop()
-                play()
-            }
-        }
-    }
-    @Published var audio: AudioSource = .muted {
-        didSet {
-            playerA.isMuted = audio != .a
-            playerB.isMuted = audio != .b
-        }
+    @Published var audio: AudioSource = .b {
+        didSet { updateAudioMonitoring() }
     }
 
     let playerA = AVPlayer()
     let playerB = AVPlayer()
+    let soloPlayer = AVPlayer()
+    private let flashA = FlashScan()
+    private let flashB = FlashScan()
     private var analysis: Task<AnalysisOutcome, Error>?
     private var analysisID = UUID()
     private var seek: Task<Void, Never>?
     private var playback: Task<Void, Never>?
+    private var soloSeek: Task<Void, Never>?
+    private var soloEnd: AnyCancellable?
     private var runEnds: [Int] = []
     private var firstMatchedFrame = 0
     private let playbackClock = CMClockGetHostTimeClock()
 
     init() {
         for player in [playerA, playerB] {
-            player.isMuted = true
             player.sourceClock = playbackClock
             player.automaticallyWaitsToMinimizeStalling = false
         }
+        updateAudioMonitoring()
+    }
+
+    private func updateAudioMonitoring() {
+        playerA.isMuted = audio != .a
+        playerB.isMuted = audio != .b
     }
 
     var frame: DiffFrame? { result?.frames[selected] }
@@ -115,10 +105,20 @@ final class ReviewModel: ObservableObject {
         case .audio: audioSpans
         }
     }
-    var activeMask: DifferenceMask { track == .subtitles ? subtitleMask : pictureMask }
-    var currentChange: ChangeKind? {
-        guard !ignoreBlackTail || selected < blackTailStart else { return nil }
-        return frame?.change(threshold: sensitivity.threshold, mask: activeMask, track: track)
+    var currentGap: ChangeKind? {
+        guard track == .picture, let frame, frame.a == nil || frame.b == nil else { return nil }
+        return frame.change(threshold: sensitivity.threshold, mask: pictureMask)
+    }
+    var highlightMasks: [DifferenceMask] {
+        guard track != .audio, let frame else { return [] }
+        var masks: [DifferenceMask] = []
+        if track == .picture, frame.change(threshold: sensitivity.threshold, mask: pictureMask) == .visual {
+            masks.append(pictureMask)
+        }
+        if frame.change(threshold: sensitivity.threshold, mask: subtitleMask, track: .subtitles) == .subtitle {
+            masks.append(subtitleMask)
+        }
+        return masks
     }
     var frameOffset: Int? {
         guard let a = frame?.a, let b = frame?.b, a != b else { return nil }
@@ -201,7 +201,6 @@ final class ReviewModel: ObservableObject {
             do {
                 let outcome = try await task.value
                 guard let self, self.analysisID == id else { return }
-                self.blackTailStart = outcome.result.ignoredBlackTailStart
                 self.gaps = outcome.result.changes(threshold: .max).filter { $0.kind != .visual }
                 self.result = outcome.result
                 self.buildPlaybackRuns(outcome.result)
@@ -210,7 +209,7 @@ final class ReviewModel: ObservableObject {
                 self.progress = nil
                 self.analysis = nil
                 self.firstMatchedFrame = outcome.result.frames.firstIndex { $0.a != nil && $0.b != nil } ?? 0
-                self.locate(self.firstMatchedFrame)
+                self.seekComparison(to: self.firstMatchedFrame)
             } catch {
                 guard let self, self.analysisID == id else { return }
                 self.progress = nil
@@ -232,6 +231,11 @@ final class ReviewModel: ObservableObject {
     func dismissError() { error = nil }
 
     func locate(_ index: Int) {
+        stopSoloPlayback()
+        seekComparison(to: index)
+    }
+
+    private func seekComparison(to index: Int) {
         guard let result else { return }
         stop()
         selected = min(max(index, 0), result.frames.count - 1)
@@ -257,16 +261,90 @@ final class ReviewModel: ObservableObject {
     }
 
     func togglePlayback() {
+        stopSoloPlayback()
         drawingIgnoreRegion = false
         if playing { locate(selected) } else { play() }
     }
 
+    func selectMode(_ mode: CompareMode) {
+        stopSoloPlayback()
+        if mode != .boxes { expandedSide = nil }
+        self.mode = mode
+    }
+
+    func toggleExpandedSide(_ side: Side) {
+        guard mode == .boxes, !drawingIgnoreRegion else { return }
+        if expandedSide == side {
+            expandedSide = nil
+        } else {
+            if let soloSide, soloSide != side { stopSoloPlayback() }
+            expandedSide = side
+        }
+    }
+
+    func toggleSoloPlayback(_ side: Side) {
+        guard mode == .boxes, !drawingIgnoreRegion, let frame else { return }
+        if soloSide == side {
+            if soloPlaying {
+                soloPlaying = false
+                soloPlayer.pause()
+            } else {
+                soloPlaying = true
+                if soloSeek == nil, let item = soloPlayer.currentItem {
+                    if item.duration.isNumeric, soloPlayer.currentTime() >= item.duration {
+                        startSoloPlayer(item, at: .zero)
+                    } else {
+                        soloPlayer.play()
+                    }
+                }
+            }
+            return
+        }
+        guard let result, let url = side == .a ? a : b,
+              let index = side == .a ? frame.a : frame.b else { return }
+        if playing { seekComparison(to: selected) }
+        stopSoloPlayback()
+        let stamp = side == .a ? result.a.frames[index] : result.b.frames[index]
+        let item = AVPlayerItem(url: url)
+        soloPlayer.replaceCurrentItem(with: item)
+        soloSide = side
+        soloPlaying = true
+        soloEnd = NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: item)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak item] _ in
+                guard let self, let item, self.soloPlayer.currentItem === item else { return }
+                self.soloPlaying = false
+            }
+        startSoloPlayer(item, at: PlaybackOrigin.frameTime(stamp))
+    }
+
+    private func startSoloPlayer(_ item: AVPlayerItem, at time: CMTime) {
+        soloSeek = Task { [weak self] in
+            guard let self else { return }
+            let found = await self.soloPlayer.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard !Task.isCancelled, self.soloPlayer.currentItem === item else { return }
+            self.soloSeek = nil
+            if !found { self.soloPlaying = false }
+            if self.soloPlaying { self.soloPlayer.play() }
+        }
+    }
+
+    func stopSoloPlayback() {
+        guard soloSide != nil else { return }
+        soloSeek?.cancel()
+        soloSeek = nil
+        soloEnd = nil
+        soloPlayer.pause()
+        soloPlayer.currentItem?.cancelPendingSeeks()
+        soloPlayer.replaceCurrentItem(with: nil)
+        soloSide = nil
+        soloPlaying = false
+    }
+
     private func play() {
         guard let result, !playing else { return }
-        if changesOnly && spans.isEmpty { return }
         stop()
-        let last = changesOnly ? (spans.last?.end ?? result.frames.count) - 1 : result.frames.count - 1
-        if selected >= last { selected = changesOnly ? spans.first?.first ?? 0 : firstMatchedFrame }
+        if selected >= result.frames.count - 1 { selected = firstMatchedFrame }
         playing = true
         playback = Task { [weak self] in
             guard let self else { return }
@@ -277,14 +355,8 @@ final class ReviewModel: ObservableObject {
     private func runPlayback(_ result: DiffResult) async {
         var cursor = selected
         while !Task.isCancelled, cursor < result.frames.count {
-            var reviewEnd = result.frames.count
-            if changesOnly {
-                guard let span = spans.first(where: { $0.end > cursor }) else { break }
-                cursor = max(span.first, cursor)
-                reviewEnd = span.end
-            }
             selected = cursor
-            let count = min(runEnds[cursor], reviewEnd)
+            let count = runEnds[cursor]
             let frame = result.frames[cursor]
             positioning = true
             guard await prepare(frame, result: result), !Task.isCancelled else { break }
@@ -426,6 +498,8 @@ final class ReviewModel: ObservableObject {
 
     private func invalidate() {
         stop()
+        stopSoloPlayback()
+        expandedSide = nil
         analysis?.cancel()
         analysis = nil
         analysisID = UUID()
@@ -442,13 +516,14 @@ final class ReviewModel: ObservableObject {
         subtitleMask = DifferenceMask(track: .subtitles, subtitleZone: subtitleZone)
         track = .picture
         gaps = []
-        blackTailStart = Int.max
         progress = nil
         status = nil
         error = nil
     }
 
     private func set(_ url: URL?, _ side: Side) {
+        let scan = flashScan(for: side)
+        scan.reset()
         switch side {
         case .a:
             a = url
@@ -456,7 +531,12 @@ final class ReviewModel: ObservableObject {
         case .b:
             b = url
             playerB.replaceCurrentItem(with: url.map { AVPlayerItem(url: $0) })
+            if let url { scan.start(url, priority: .utility) }
         }
+    }
+
+    func flashScan(for side: Side) -> FlashScan {
+        side == .a ? flashA : flashB
     }
 
     func toggleRegionDrawing() {
@@ -493,20 +573,11 @@ final class ReviewModel: ObservableObject {
     }
 
     private func updateSpans() {
-        pictureSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask,
-                                       ignoreBlackTail: ignoreBlackTail) ?? []
+        pictureSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask) ?? []
         subtitleSpans = result?.changes(threshold: sensitivity.threshold, mask: subtitleMask,
-                                        track: .subtitles, ignoreBlackTail: ignoreBlackTail) ?? []
+                                        track: .subtitles) ?? []
         audioSpans = result?.changes(threshold: sensitivity.threshold, mask: pictureMask,
                                      track: .audio) ?? []
-        restartDifferencePlayback()
-    }
-
-    private func restartDifferencePlayback() {
-        if playing && changesOnly {
-            stop()
-            play()
-        }
     }
 
 }
